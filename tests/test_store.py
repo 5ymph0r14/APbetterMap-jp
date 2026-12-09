@@ -48,14 +48,14 @@ class StoreTests(unittest.TestCase):
         self.path.write_text('{"done": {"xysg": ["chest-1"', encoding="utf-8")  # 截断的 JSON
         recovered = UserStore(self.path)
         self.assertEqual(recovered.done("xysg"), {"chest-1"})
-        self.assertIn("已从备份恢复", recovered.notice)
+        self.assertIn("バックアップから復元しました", recovered.notice)
         self.assertTrue(any(p.name.startswith("user.json.broken-") for p in self.path.parent.iterdir()))
 
     def test_corrupt_file_without_backup_starts_fresh_with_notice(self):
         self.path.write_text("not json", encoding="utf-8")
         store = UserStore(self.path)
         self.assertEqual(store.done("fls"), set())
-        self.assertIn("没有可用备份", store.notice)
+        self.assertIn("利用できるバックアップがない", store.notice)
 
     def test_invalid_fields_are_dropped_individually(self):
         data = sanitize({"done": {"fls": ["a", 3, True, None], "bad": "x"},

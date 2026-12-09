@@ -22,7 +22,7 @@ SCALE = 1.74
 START = (3220, 6290)
 FAR = (5100, 3600)
 FPS = 4
-LOCATED = "已定位"
+LOCATED = "測定済み"
 
 
 def add_ring(frame):
@@ -195,15 +195,15 @@ class FogAndTemporalTests(unittest.TestCase):
         tracker = Tracker(Mock())
         worker = SimpleNamespace(diagnostic_snapshot=(frame, True, True, {"circle": True}))
         hints = HintState(worker, "auto")
-        hints.search_hint(None, "搜索中", 0)
-        self.assertIn("诊断", hints.search_hint(None, "搜索中", 15))
+        hints.search_hint(None, "検索中", 0)
+        self.assertIn("診断", hints.search_hint(None, "検索中", 15))
         self.assertGreaterEqual(fog_fraction(frame), FOG_LIMIT)
         for now in range(16, 37):
             fix, state, _ = tracker.step(frame, now)
             self.assertIsNone(fix)
             self.assertEqual(state, FOG_STATE)
             self.assertEqual(hints.search_hint(fix, state, now),
-                             "小地图未开图区域，探索后方可定位")
+                             "ミニマップが未開放のエリアです。探索すると測定できるようになります")
             self.assertFalse(hints.diagnostic_buttons.winfo_manager())
         self.assertFalse(tracker.matcher.mock_calls)
 
@@ -246,7 +246,7 @@ class FogAndTemporalTests(unittest.TestCase):
         add_ring(frame)
         self.assertLess(fog_fraction(frame), .05)
         tracker = Tracker(Mock())
-        self.assertEqual(tracker.step(frame, 0)[1], "搜索中")
+        self.assertEqual(tracker.step(frame, 0)[1], "検索中")
         self.assertTrue(tracker.matchable)
 
     def test_low_usable_area_without_fog_keeps_capture_recovery_active(self):
@@ -262,7 +262,7 @@ class FogAndTemporalTests(unittest.TestCase):
         executor = Mock()
         with patch.object(app, "perf_counter", return_value=0):
             worker.track(source, Mock(levels={}), executor)
-        source.report.assert_called_once_with("搜索中", 0)
+        source.report.assert_called_once_with("検索中", 0)
         self.assertEqual(source.last_good, -20)
         self.assertFalse(source.grab.call_args.kwargs["defer_recovery"])
         executor.submit.assert_not_called()

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import tkinter as tk
 from tkinter import font, ttk
 
+from .i18n import ja
 from .poi import CATEGORIES, FALLBACK
 from .theme import C
 
@@ -21,16 +22,16 @@ def set_scale(value):
 
 def px(value):
     return value * SCALE
-FONT = ("Microsoft YaHei UI", 9)
+FONT = ("Yu Gothic UI", 9)
 GROUPS = (
-    ("传送", None, "teleport-star teleport-simple", "飞空艇"),
-    ("收集", None, "chest astraxiom wumi viewpoint reading",
+    ("ワープ", None, "teleport-star teleport-simple", "飞空艇"),
+    ("収集", None, "chest astraxiom wumi viewpoint reading",
      "伐木场 采石场 采矿场 采集小屋 采集建筑 采集物"),
-    ("玩法", None, "", ""),
+    ("ギミック", None, "", ""),
     ("生物", None, "egg kibo", "投食点 奇波刷新位置"),
-    ("首领", None, "boss", ""),
-    ("任务", None, "sidequest task-point", ""),
-    ("我的", None, "", "自定义标记"),
+    ("ボス", None, "boss", ""),
+    ("クエスト", None, "sidequest task-point", ""),
+    ("マイ", None, "", "自定义标记"),
 )
 
 
@@ -63,8 +64,8 @@ def layer_groups(categories, totals, completed, is_enabled):
     by_label = {label: name for name, _, _, labels in GROUPS for label in labels.split()}
     for category in sorted(categories):
         icon = CATEGORIES.get(category, FALLBACK)[0]
-        group = by_label.get(category, by_icon.get(icon, "玩法"))
-        grouped[group].append(Row(category, category, f"{completed[category]}/{totals[category]}",
+        group = by_label.get(category, by_icon.get(icon, "ギミック"))
+        grouped[group].append(Row(ja(category), category, f"{completed[category]}/{totals[category]}",
                                   is_enabled(category), indent=1))
     return [(Row(name, toggle=all(row.toggle for row in grouped[name]), color="group:" + name, header=True),
              grouped[name]) for name, *_ in GROUPS if grouped[name]]
@@ -557,9 +558,9 @@ class StatusChip(Pill):
 
     def __init__(self, parent, command=None):
         super().__init__(parent, command or (lambda: None), compact=True)
-        self.text, self.level = "等待地图", "off"
+        self.text, self.level = "マップを待機中", "off"
         self.configure(width=round(px(120)))
-        self.tip = "绿灯：已定位 · 黄灯：定位中 · 灰灯：未定位"
+        self.tip = "緑：測定済み · 黄：測定中 · 灰：未測定"
         self.set_command(command)
 
     def set_command(self, command):
@@ -604,7 +605,7 @@ class SearchField(tk.Frame):
                               selectbackground=C.SELECTED, selectforeground=C.TEXT)
         self.entry.pack(side="left", fill="x", expand=True, padx=(px(SPACE_XS), px(SPACE_MD)), pady=px(SPACE_SM))
         self.clear_button = Pill(self, self.clear, "×", compact=True, background=C.FIELD)
-        self.clear_button.tip = "清空搜索"
+        self.clear_button.tip = "検索をクリア"
         self.hint = tk.Label(self, text=placeholder, bg=C.FIELD, fg=C.HINT, font=(FONT[0], 10))
         self.hint.bind("<Button-1>", lambda _: self.entry.focus_set() if self.enabled else None)
         trace = variable.trace_add("write", lambda *_: self.update_hint())

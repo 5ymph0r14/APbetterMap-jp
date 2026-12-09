@@ -134,7 +134,7 @@ def _fetch(path, url, tile, stop_event):
             with urlopen(url, timeout=20 if tile else 30) as response:
                 data = response.read()
             if not stop_event.is_set() and not _valid(path, data):
-                raise OSError(f"下载的地图素材无效：{path.name}")
+                raise OSError(f"ダウンロードしたマップ素材が無効です：{path.name}")
         except (OSError, HTTPException) as error:
             if tile and isinstance(error, HTTPError) and error.code == 404:
                 error.close()
@@ -175,7 +175,7 @@ def download_all(progress, stop_event, *, root=ROOT / "maps", regions=TILE_REGIO
     done = new_files = 0
     failed = []  # 个别底图下载失败不中断其余下载，最后统一报错（下次启动还会补）
     lock = Lock()
-    progress(done, total, "正在准备下载")
+    progress(done, total, "ダウンロードを準備中")
 
     def report(label):
         nonlocal done
@@ -204,12 +204,12 @@ def download_all(progress, stop_event, *, root=ROOT / "maps", regions=TILE_REGIO
                         with lock:
                             failed.append(error)
                             if len(failed) == 1:
-                                logging.warning("底图下载失败 %s %s", region, path.stem, exc_info=True)
+                                logging.warning("ベースマップのダウンロードに失敗 %s %s", region, path.stem, exc_info=True)
                             if len(failed) >= 30:  # 大量失败：多半是网络断了，别再空跑
                                 stop_event.set()
                     else:
                         tile_error(region, path.stem, error)
-                report(f"底图 · {REGIONS.get(region, region)}")
+                report(f"ベースマップ · {REGIONS.get(region, region)}")
             return count
 
         count = 0
@@ -229,15 +229,15 @@ def download_all(progress, stop_event, *, root=ROOT / "maps", regions=TILE_REGIO
         except Exception as error:
             failed.append(error)
             if len(failed) == 1:
-                logging.warning("点位素材下载失败 %s", path.name, exc_info=True)
-        report("点位 · 星原档案室")
+                logging.warning("ポイント素材のダウンロードに失敗 %s", path.name, exc_info=True)
+        report("ポイント · 星原档案室")
     if region_needed and not stop_event.is_set():
         try:
             new_files += _fetch(region_path, f"{POI_BASE}/js/{REGION_FILENAME}", False, stop_event)
         except Exception as error:
             failed.append(error)
-            logging.warning("区域边界素材下载失败", exc_info=True)
-        report("区域边界 · 星原档案室")
+            logging.warning("エリア境界素材のダウンロードに失敗しました", exc_info=True)
+        report("エリア境界 · 星原档案室")
     if failed:
         if report_failures is None:
             raise failed[0]
@@ -259,17 +259,17 @@ def download_bundle(progress, stop_event, *, root=ROOT / "maps", release=None, o
 
     返回新写入的文件数。取消时返回 0；找不到素材包或网络失败时抛出异常，由调用方改用原站备用。
     """
-    from .update import assets_bundle, latest_release
-    release = release or latest_release(opener=opener)
+    from .update import ASSETS_REPO, assets_bundle, latest_release
+    release = release or latest_release(opener=opener, repo=ASSETS_REPO)
     bundle = assets_bundle(release)
     if bundle is None:
-        raise LookupError("最新发布里没有素材包")
+        raise LookupError("最新リリースに素材パックがありません")
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     archive = root / ".assets-bundle.zip.part"
     total = bundle["size"] or 0
     received = 0
-    progress(0, max(total, 1), "正在从 GitHub 下载素材包")
+    progress(0, max(total, 1), "GitHub から素材パックをダウンロード中")
     try:
         with opener(bundle["url"], timeout=20) as reply, open(archive, "wb") as output:
             while not stop_event.is_set():
@@ -278,10 +278,10 @@ def download_bundle(progress, stop_event, *, root=ROOT / "maps", release=None, o
                     break
                 received += len(chunk)
                 if received > BUNDLE_LIMIT:
-                    raise ValueError("素材包大小异常")
+                    raise ValueError("素材パックのサイズが異常です")
                 output.write(chunk)
                 progress(min(received, total or received), max(total, received, 1),
-                         f"GitHub 素材包 · {received / 1e6:.0f}/{(total or received) / 1e6:.0f} MB")
+                         f"GitHub 素材パック · {received / 1e6:.0f}/{(total or received) / 1e6:.0f} MB")
         if stop_event.is_set():
             return 0
         written = 0
@@ -298,7 +298,7 @@ def download_bundle(progress, stop_event, *, root=ROOT / "maps", release=None, o
                     continue
                 data = bundle_zip.read(member)
                 if not _valid(target, data):
-                    logging.warning("忽略无效的素材包文件：%s", name)
+                    logging.warning("無効な素材パックファイルを無視しました：%s", name)
                     continue
                 _write(target, data)
                 written += 1

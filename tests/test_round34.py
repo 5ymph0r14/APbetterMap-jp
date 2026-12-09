@@ -69,7 +69,7 @@ class RouteShareTests(unittest.TestCase):
         self.assertEqual(self.window.drawings(), expected)
         self.assertEqual(UserStore(self.window.store.path).data["drawings"], {"xysg": expected})
         self.window.import_route()
-        self.assertIn("已导入 0 条", self.notice())
+        self.assertIn("インポートしました：0 件", self.notice())
         self.assertEqual(self.window.drawings(), expected)
         self.assertEqual(len(self.window.drawing_undo), 1)
         self.assertEqual(self.window.overlay_revision, 1)
@@ -86,7 +86,7 @@ class RouteShareTests(unittest.TestCase):
         self.route([stroke("0"), stroke("a"), stroke("b"), stroke("c"), stroke("d")])
         self.window.import_route()
         self.assertEqual(len(self.window.drawings()), MAX_STROKES)
-        self.assertEqual(self.notice(), "已导入 2 条，2 条因上限未导入，1 条重复")
+        self.assertEqual(self.notice(), "インポートしました：2 件、2 件は上限のためインポートされませんでした、1 件は重複")
         self.window.undo_drawing()
         self.assertEqual(self.window.drawings(), before)
 
@@ -117,7 +117,7 @@ class RouteShareTests(unittest.TestCase):
             with self.subTest(prefix=contents[:32], size=len(contents)):
                 self.path.write_bytes(contents)
                 self.window.import_route()
-                self.assertIn("导入路线失败", self.notice())
+                self.assertIn("ルートのインポートに失敗", self.notice())
                 self.assertEqual(self.window.store.data["drawings"], {})
                 self.assertFalse(self.window.drawing_undo)
 
@@ -125,7 +125,7 @@ class RouteShareTests(unittest.TestCase):
         source = UserStore(self.directory / "source.json")
         source.data["drawings"] = {"xysg": [stroke("a")], "fls": [dict(stroke("b"), color="unknown")]}
         source.replace_done("xysg", {"done"})
-        source.add_marker("xysg", "标记", 10, 20)
+        source.add_marker("xysg", "マーカー", 10, 20)
         source.data["auto_done"] = False
         source.export_to(self.path)
         self.window.import_route()
@@ -146,4 +146,4 @@ class RouteShareTests(unittest.TestCase):
         self.assertEqual(second["points"], stroke("same", 30)["points"])
         self.window.import_route()
         self.assertEqual(self.window.drawings(), [first, second])
-        self.assertEqual(self.notice(), "已导入 0 条，3 条重复")
+        self.assertEqual(self.notice(), "インポートしました：0 件、3 件は重複")

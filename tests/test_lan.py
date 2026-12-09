@@ -60,7 +60,7 @@ class LanTests(unittest.TestCase):
         self.server.publish_state(dict(region="xysg", fix=True, x=25, y=50, trail=[(20, 49)]))
         self.points = [Point("one", "宝箱一", "宝箱", 25, 50),
                        Point("two", "隐藏传送点", "传送点", 26, 50),
-                       Point("three", "已完成", "宝箱", 27, 50)]
+                       Point("three", "完了済み", "宝箱", 27, 50)]
         self.publish()
         self.server.start(port=0, host="127.0.0.1")
         self.addCleanup(self.server.stop)

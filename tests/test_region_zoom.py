@@ -42,7 +42,7 @@ class RegionZoomTests(unittest.TestCase):
                                        Worker(), lambda *a, **k: None, NoHotkey())
 
                 def arrive(region):
-                    win.worker.events.put(("frame", (0, Fix(region, 4100, 4100, 1.7, .8, .2), "已定位", 5, 5, 0)))
+                    win.worker.events.put(("frame", (0, Fix(region, 4100, 4100, 1.7, .8, .2), "測定済み", 5, 5, 0)))
                     win.poll()
 
                 arrive("xysg")

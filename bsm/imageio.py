@@ -31,7 +31,7 @@ def imwrite_any(path, image, params=()):
     try:
         ok, encoded = cv2.imencode(path.suffix, image, params)
     except cv2.error as error:
-        raise OSError(f"无法编码地图图像 {path}") from error
+        raise OSError(f"マップ画像をエンコードできません {path}") from error
     if not ok:
-        raise OSError(f"无法编码地图图像 {path}")
+        raise OSError(f"マップ画像をエンコードできません {path}")
     atomic_write(path, encoded)

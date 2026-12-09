@@ -5,6 +5,7 @@ import math
 
 import cv2
 import numpy as np
+from .i18n import ja_name
 from .theme import PALETTES
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
@@ -106,7 +107,7 @@ def _draw_region_labels(image, geometry, zoom, left, top, sx, sy):
     for region in geometry.regions:
         if region.width * zoom >= REGION_LABEL_MIN_WIDTH:
             x, y = region.anchor
-            label, dx, dy = _region_label(region.name)
+            label, dx, dy = _region_label(ja_name(region.name))
             screen_x, screen_y = round((x-left)*sx) + dx, round((y-top)*sy) + dy
             if -label.width < screen_x < image.width and -label.height < screen_y < image.height:
                 image.paste(label, (screen_x, screen_y), label)
@@ -447,7 +448,7 @@ def scale_pill(region, zoom, theme=None):  # theme 只用于区分缓存
     ratio = METERS_PER_PIXEL.get(region, 1)
     length = scale_length(zoom/ratio)
     line = round(length*zoom/ratio)
-    label = f"{length} " + ("米" if region in METERS_PER_PIXEL else "地图像素")
+    label = f"{length} " + ("m" if region in METERS_PER_PIXEL else "マップピクセル")
     font = ui_font(13)
     image = Image.new("RGBA", (max(line, math.ceil(font.getlength(label)))+20, 35))
     draw = ImageDraw.Draw(image)
@@ -459,10 +460,13 @@ def scale_pill(region, zoom, theme=None):  # theme 只用于区分缓存
 
 @lru_cache(maxsize=16)
 def ui_font(size):
-    try:
-        return ImageFont.truetype("msyh.ttc", size)
-    except OSError:
-        return ImageFont.load_default(size=size)
+    # 日本語の字形で描くため游ゴシック → メイリオ → 微軟雅黒の順に試す。
+    for name in ("YuGothM.ttc", "meiryo.ttc", "msyh.ttc"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
 
 
 @lru_cache(maxsize=1)

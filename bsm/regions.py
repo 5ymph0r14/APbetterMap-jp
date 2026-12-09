@@ -225,7 +225,7 @@ def _interior_point(polygon):
 
 @lru_cache(maxsize=16)
 def _warn_once(path):
-    logging.warning("无法读取区域边界素材：%s", path, exc_info=True)
+    logging.warning("エリア境界素材を読み込めません：%s", path, exc_info=True)
 
 
 def _asset_root():
@@ -252,7 +252,7 @@ def load_game_boundary(path=GAME_BOUNDARY_FILE):
             result[region] = (polygon,)
         return result
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        logging.warning("无法读取游戏边界：%s", path, exc_info=True)
+        logging.warning("ゲームの境界を読み込めません：%s", path, exc_info=True)
         return {}
 
 
@@ -327,7 +327,7 @@ def regions_if_ready(path=REGION_FILE):
         try:
             result = load_regions(path, revision=generation)
         except Exception:  # 不能让后台线程把 _PENDING 卡住
-            logging.exception("区域边界计算失败")
+            logging.exception("エリア境界の計算に失敗しました")
             result = {}
         with _LOCK:
             _PENDING.discard(pending_key)

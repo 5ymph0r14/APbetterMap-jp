@@ -145,7 +145,7 @@ class CalibrationTests(unittest.TestCase):
             source.grab(0)
             np.testing.assert_allclose(source.circle, REFERENCE, atol=3)
             self.assertEqual(config.load()["calibration"]["2560x1440"], [108.7, 332.4, 53.3])
-            source.report("已定位", 1)
+            source.report("測定済み", 1)
             self.assertEqual(config.load()["calibration"]["2560x1440"], list(source.circle))
 
     def test_hough_circle_requires_confirmed_fix_before_saving(self):
@@ -156,10 +156,10 @@ class CalibrationTests(unittest.TestCase):
             source = Capture()
             source.client_key = 17, 2560, 1440
             source._calibrate(0, 0, 2560, 1440, "2560x1440")
-            for state in ("搜索中", "小地图不可见", "跟踪中(弱)"):
+            for state in ("検索中", "ミニマップが見えません", "追跡中(弱)"):
                 source.report(state, 1)
                 self.assertEqual(config.load()["calibration"], {})
-            source.report("已定位", 2)
+            source.report("測定済み", 2)
             self.assertEqual(config.load()["calibration"], {"2560x1440": [260, 165, 123]})
 
     def test_cutscenes(self):
@@ -240,16 +240,16 @@ class CalibrationTests(unittest.TestCase):
             client.return_value = (400, 200, 2560, 1440)
             source.grab(1)
             grab.assert_called_with(dict(left=440, top=220, width=310, height=290))
-            for now, state in enumerate(("小地图不可见", "搜索中") * 3, 1):
+            for now, state in enumerate(("ミニマップが見えません", "検索中") * 3, 1):
                 source.report(state, now)
             source.grab(6)
             calibrate.assert_not_called()
             focus.return_value = 18
             source.grab(10)
             calibrate.assert_not_called()
-            source.report("小地图不可见", 10)
+            source.report("ミニマップが見えません", 10)
             focus.return_value = 17
-            source.report("搜索中", 11)
+            source.report("検索中", 11)
             source.grab(11)
             calibrate.assert_called_once_with(400, 200, 2560, 1440, "2560x1440", recover=True)
             client.return_value = (400, 200, 1920, 1080)

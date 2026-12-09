@@ -107,7 +107,7 @@ class TeleportCategoryTests(unittest.TestCase):
         self.assertEqual(point_category(base), "出生与传送落点")
         self.assertFalse(CATEGORIES["出生与传送落点"][2])
         self.assertEqual(point_category({**base, "raw": {"expandId": 1001469}}), "传送设施")
-        self.assertEqual(point_category({**base, "displayName": "新芽山谷"}), "出生与传送落点")
+        self.assertEqual(point_category({**base, "displayName": "芽吹の谷"}), "出生与传送落点")
         self.assertEqual(point_category({"categoryLabel": "宝箱", "displayName": "传送点", "raw": {}}), "宝箱")
 
 

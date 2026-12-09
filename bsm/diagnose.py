@@ -59,14 +59,14 @@ _SENSITIVE_LOG = re.compile(
 
 def _redact_location(match):
     if match["url"]:
-        return "[网址已隐藏]"
+        return "[URL は非表示]"
     path = match["path"]
     if path.lower().startswith("file://"):
         path = unquote(re.split(r"[?#]", path[7:], maxsplit=1)[0])
         if not re.search(r"[\\/]", path):
-            return "[路径已隐藏]"
+            return "[パスは非表示]"
     name = re.split(r"[\\/]+", path.rstrip("\\/"))[-1]
-    return name if name and name not in {".", ".."} and not name.endswith(":") else "[路径已隐藏]"
+    return name if name and name not in {".", ".."} and not name.endswith(":") else "[パスは非表示]"
 
 
 def log_tail(path, home=None):
@@ -81,7 +81,7 @@ def log_tail(path, home=None):
         content = re.sub(r"^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?"
                          r"(?:[+-]\d\d:?\d\d|Z)?", "", line)
         if _SENSITIVE_LOG.search(content):
-            line = "[已隐藏敏感日志]\n"
+            line = "[機密性のあるログは非表示]\n"
         redacted.append(line)
     return "".join(redacted)
 
@@ -94,7 +94,7 @@ def export(snapshot, *, directory=None, temp_directory=None, log_path=None, home
         "loaded_regions", "search_outcomes", "window_exe_stem", "capture_state",
         "capture_hint", "tracker_state", "capture_flags", "frame_shape", "frame_age_ms",
         "tracking", "recognition", "recent_transitions") if key in metadata}
-    if metadata.get("window_type") == "云游戏窗口":
+    if metadata.get("window_type") == "クラウドゲームのウィンドウ":
         data.update({key: metadata[key] for key in ("window_type", "viewport_rect", "window_class")
                      if key in metadata})
     data.update(schema_version=2, version=VERSION, frozen=bool(getattr(sys, "frozen", False)),
@@ -115,9 +115,9 @@ def export(snapshot, *, directory=None, temp_directory=None, log_path=None, home
             data["quadrant_stats"] = visibility_quadrants(frame)
             ok, encoded = cv2.imencode(".png", masked)
         except cv2.error as error:
-            raise OSError("无法处理小地图截图") from error
+            raise OSError("ミニマップのスクリーンショットを処理できません") from error
         if not ok:
-            raise OSError("无法编码小地图截图")
+            raise OSError("ミニマップのスクリーンショットをエンコードできません")
         png = encoded.tobytes()
     tail = log_tail(log_path or ROOT / "logs" / "bsm.log", home)
     stamp = datetime.now(timezone(timedelta(hours=8))).strftime("diag-%Y%m%d-%H%M%S")

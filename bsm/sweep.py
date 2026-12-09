@@ -134,14 +134,14 @@ def schedule_catch_prune(catches_root, newest):
             try:
                 prune_catch_images(catches_root, target)
             except OSError:
-                logging.warning("清理抓捕截图失败", exc_info=True)
+                logging.warning("捕獲スクリーンショットの整理に失敗しました", exc_info=True)
             with _PRUNE_LOCK:
                 _PRUNE_DUE[catches_root] = perf_counter() + 60
                 if _PRUNE_PENDING[catches_root] is None:
                     del _PRUNE_PENDING[catches_root]
                     return
 
-    Thread(target=run, daemon=True, name="清理抓捕截图").start()
+    Thread(target=run, daemon=True, name="捕獲スクリーンショットの整理").start()
 
 
 def prune_catch_images(catches_root, newest, limit=500):
@@ -159,7 +159,7 @@ def prune_catch_images(catches_root, newest, limit=500):
         except FileNotFoundError:
             pass
         except OSError:
-            logging.warning("无法清理旧抓捕截图：%s", path)
+            logging.warning("古い捕獲スクリーンショットを整理できません：%s", path)
 
 
 

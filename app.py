@@ -53,7 +53,7 @@ class LiveEvents:
 
     def put(self, event):
         with self.lock:
-            coalesces = event[0] in self.telemetry or event == ("status", "正在校准小地图")
+            coalesces = event[0] in self.telemetry or event == ("status", "ミニマップを調整中")
             key = event[0] if coalesces else object()
             self.pending[key] = event
             self.pending.move_to_end(key)
@@ -66,7 +66,7 @@ class LiveEvents:
 
 
 def map_error_message(error):
-    return f"地图文件读取失败：{error}。请完整解压到可写的普通文件夹后重试"
+    return f"マップファイルの読み込みに失敗：{error}。書き込み可能な通常のフォルダーにすべて展開してから再試行してください"
 
 
 def available_region(region, levels):
@@ -82,7 +82,7 @@ class SearchExecutor:
 
     def submit(self, search, *args):
         if self.closed or (self.future is not None and not self.future.done()):
-            raise RuntimeError("全图搜索执行器不可用")
+            raise RuntimeError("全域検索の実行環境を利用できません")
         future = self.future = Future()
 
         def run():
@@ -94,7 +94,7 @@ class SearchExecutor:
                 else:
                     future.set_result(result)
 
-        self.thread = Thread(target=run, daemon=True, name="全图搜索")
+        self.thread = Thread(target=run, daemon=True, name="全域検索")
         self.thread.start()
         return future
 
@@ -133,7 +133,7 @@ class LiveWorker:
         self.region = region
         self.tracking_selection = 0, region
         self.tracking_maps = None
-        self.sampling_errors = {"自动标记": deque(), "刷奇波识别": deque()}
+        self.sampling_errors = {"探索済み自動化": deque(), "キボ周回の認識": deque()}
         self.sampling_logged = set()
         self.sampling_paused = set()
         self.map_error = None
@@ -176,7 +176,7 @@ class LiveWorker:
 
         self.failed.clear()
         self.failed_thread = None
-        self.thread = Thread(target=run, daemon=True, name="地图定位")
+        self.thread = Thread(target=run, daemon=True, name="マップ測定")
         self.thread.start()
 
     def retry(self):
@@ -198,14 +198,14 @@ class LiveWorker:
     def report_worker_failed(self):
         self.failed_thread = current_thread()
         self.failed.set()
-        self.events.put(("worker_failed", "运行错误，请查看日志"))
+        self.events.put(("worker_failed", "実行エラーが発生しました。ログを確認してください"))
 
     def start_asset_download(self):
         if self.stop.is_set() or (self.asset_thread and self.asset_thread.is_alive()):
             return False
         self.asset_stop = Event()
         self.asset_thread = Thread(target=self.download_assets, args=(self.asset_stop,),
-                                   daemon=True, name="素材下载")
+                                   daemon=True, name="素材ダウンロード")
         self.asset_thread.start()
         return True
 
@@ -222,17 +222,17 @@ class LiveWorker:
             except Exception:  # noqa: BLE001 — 素材包不可用时再回退到原站
                 if stop_event.is_set():
                     raise
-                logging.warning("GitHub 素材包不可用，改从原站下载", exc_info=True)
+                logging.warning("GitHub の素材パックを利用できないため、元サイトからダウンロードします", exc_info=True)
             if not stop_event.is_set():
                 download_all(report, stop_event, report_failures=failures.append)
         except Exception:
-            logging.exception("地图素材下载失败")
-            self.asset_results.put("下载失败，请检查网络和文件夹写入权限")
+            logging.exception("マップ素材のダウンロードに失敗しました")
+            self.asset_results.put("ダウンロードに失敗しました。ネットワークとフォルダーの書き込み権限を確認してください")
         else:
             if failures:
-                self.asset_results.put(f"{failures[0]} 个素材下载失败，可重试")
+                self.asset_results.put(f"{failures[0]} 件の素材のダウンロードに失敗しました（再試行できます）")
             else:
-                self.asset_results.put("已取消下载" if stop_event.is_set() else None)
+                self.asset_results.put("ダウンロードをキャンセルしました" if stop_event.is_set() else None)
 
     def assets_finished(self):
         if self.asset_thread is None or self.asset_thread.is_alive():
@@ -250,7 +250,7 @@ class LiveWorker:
             try:
                 points[region] = POIIndex.load(region)
             except (OSError, ValueError, KeyError):
-                logging.exception("区域 %s 的点位载入失败", region)
+                logging.exception("エリア %s のポイント読み込みに失敗しました", region)
         self.events.put(("pois", points))
 
     def load_maps(self):
@@ -265,12 +265,12 @@ class LiveWorker:
             name = REGIONS[region]
             try:
                 cold = not all(path.is_file() for path in cache_paths(cache, region, 2))
-                self.events.put(("loading", f"正在生成地图缓存 {i}/{len(order)}：{name}" if cold
-                                 else f"正在读取地图 {i}/{len(order)}：{name}"))
+                self.events.put(("loading", f"マップキャッシュを生成中 {i}/{len(order)}：{name}" if cold
+                                 else f"マップを読み込み中 {i}/{len(order)}：{name}"))
                 for available in build_maps(regions=[region]):
                     maps[available] = MapData(available)
             except (OSError, cv2.error) as error:
-                logging.exception("区域 %s 的地图载入失败", region)
+                logging.exception("エリア %s のマップ読み込みに失敗しました", region)
                 errors.append(f"{name}：{error}")
                 continue
             if region not in maps:
@@ -280,7 +280,7 @@ class LiveWorker:
                 try:
                     points[region] = POIIndex.load(region)
                 except (OSError, ValueError, KeyError):
-                    logging.exception("区域 %s 的点位载入失败", region)
+                    logging.exception("エリア %s のポイント読み込みに失敗しました", region)
                 self.events.put(("pois", dict(points)))
         self.map_error = map_error_message(errors[0]) if errors else None
         self.events.put(("loading", self.map_error))
@@ -304,7 +304,7 @@ class LiveWorker:
             maps = self.load_maps()
             self.report_missing_assets()
             if not maps and self.map_error is None:
-                self.events.put(("loading", "地图文件读取失败：未找到地图瓦片"))
+                self.events.put(("loading", "マップファイルの読み込みに失敗：マップタイルが見つかりません"))
             return maps
         return None
 
@@ -314,7 +314,7 @@ class LiveWorker:
         self.events.put(("assets_ready", message or (self.map_error if not maps else None)))
         self.report_missing_assets()
         if not maps and self.map_error is None:
-            self.events.put(("loading", "地图文件读取失败：未找到地图瓦片"))
+            self.events.put(("loading", "マップファイルの読み込みに失敗：マップタイルが見つかりません"))
         return maps
 
     def run(self):
@@ -326,7 +326,7 @@ class LiveWorker:
                 return
             self.report_missing_assets()
             if not maps and self.map_error is None:
-                self.events.put(("loading", "地图文件读取失败：未找到地图瓦片"))
+                self.events.put(("loading", "マップファイルの読み込みに失敗：マップタイルが見つかりません"))
             while not maps and not self.stop.wait(.1):
                 maps = self.reload_requested() or {}
             if self.stop.is_set() or not maps:
@@ -343,17 +343,17 @@ class LiveWorker:
                         capture.close()
                     return
                 except Exception:
-                    logging.exception("地图工作线程错误")
+                    logging.exception("マップ処理スレッドのエラー")
                     if self.stop.is_set():
                         return
                     if self.count_recent_failure(failures) > 5:
                         self.report_worker_failed()
                         return
-                    self.status("定位出错，正在重启定位…")
+                    self.status("測定でエラーが発生しました。測定を再起動しています…")
                     if self.stop.wait(1):
                         return
         except Exception:
-            logging.exception("地图工作线程错误")
+            logging.exception("マップ処理スレッドのエラー")
             self.report_worker_failed()
 
     @staticmethod
@@ -373,11 +373,11 @@ class LiveWorker:
             key = feature, type(error)
             if key not in self.sampling_logged:
                 self.sampling_logged.add(key)
-                logging.exception("%s出错", feature)
+                logging.exception("%sでエラーが発生しました", feature)
             if self.count_recent_failure(self.sampling_errors[feature]) >= 3:
                 self.sampling_paused.add(feature)
-                suffix = "（详见日志）" if feature == "自动标记" else ""
-                self.events.put(("sampling_paused", f"{feature}出错，已暂停{suffix}"))
+                suffix = "（詳細はログを参照）" if feature == "探索済み自動化" else ""
+                self.events.put(("sampling_paused", f"{feature}でエラーが発生したため一時停止しました{suffix}"))
 
     def track(self, capture, matcher, executor=None):
         with ExitStack() as shutdown:
@@ -449,7 +449,7 @@ class LiveWorker:
                 age = start - sample_time
                 typical = sorted(search_durations)[len(search_durations) // 2] if search_durations else 0
                 if age > max(SEARCH_TIMEOUT_MIN, SEARCH_TIMEOUT_MULTIPLIER * typical):
-                    logging.warning("全图搜索超时（%.1f 秒），等待后重试", age)
+                    logging.warning("全域検索がタイムアウトしました（%.1f 秒）。しばらく待って再試行します", age)
                     outcomes.append(search_outcome(None, age * 1000, result_scope, "timeout"))
                     retiring_searches.append((future, start + SEARCH_TIMEOUT_GRACE))
                     executor = replace_executor()
@@ -461,17 +461,17 @@ class LiveWorker:
                 self.sampling_paused.discard(feature)
                 self.sampling_errors[feature].clear()
                 self.sampling_logged = {key for key in self.sampling_logged if key[0] != feature}
-                if feature == "刷奇波识别":
+                if feature == "キボ周回の認識":
                     sweep.context = None
                 else:
                     sweep.auto_context = None
             if self.calibration_reset.is_set():
                 self.calibration_reset.clear()
                 try:
-                    message = ("已重置小地图校准" if capture.reset_calibration(start)
-                               else "未找到游戏，无法重置小地图校准")
+                    message = ("ミニマップの位置調整をリセットしました" if capture.reset_calibration(start)
+                               else "ゲームが見つからないため、ミニマップの位置調整をリセットできません")
                 except OSError as error:
-                    message = f"重置小地图校准失败：{error}"
+                    message = f"ミニマップの位置調整のリセットに失敗：{error}"
                 else:
                     tracker = Tracker(matcher, effective)
                     epoch += 1
@@ -482,9 +482,9 @@ class LiveWorker:
                 try:
                     capture.set_manual(size, circle, start)
                 except (OSError, ValueError) as error:
-                    message = f"保存小地图位置失败：{error}"
+                    message = f"ミニマップ位置の保存に失敗：{error}"
                 else:
-                    message = "已使用手动选择的小地图位置" if circle else "已恢复自动识别小地图"
+                    message = "手動で選択したミニマップ位置を使用しています" if circle else "ミニマップの自動認識に戻しました"
                     tracker = Tracker(matcher, effective)
                     epoch += 1
                     last_frame = None
@@ -496,7 +496,7 @@ class LiveWorker:
             def show_calibration():
                 nonlocal calibrating
                 calibrating = True
-                self.status("正在校准小地图")
+                self.status("ミニマップを調整中")
 
             previous_key = capture.client_key
             auto_options = self.auto_done_options
@@ -512,11 +512,11 @@ class LiveWorker:
                     start, show_calibration,
                     defer_recovery=tracker.matchable and bool(pending or tracker.candidate))
             except Exception:
-                if previous_state != "抓屏失败":
-                    logging.exception("抓屏失败")
-                frame, capture_state = None, "抓屏失败"
+                if previous_state != "画面キャプチャ失敗":
+                    logging.exception("画面キャプチャ失敗")
+                frame, capture_state = None, "画面キャプチャ失敗"
             snapshot = capture.window_snapshot
-            foreground = capture.is_foreground and capture_state != "抓屏失败"
+            foreground = capture.is_foreground and capture_state != "画面キャプチャ失敗"
             capture_hint = capture_health.update(
                 start, frame, capture_state, getattr(capture, "fullscreen", False) is True,
                 capture.is_foreground is True, snapshot[0],
@@ -556,11 +556,11 @@ class LiveWorker:
                     alerted = kibo_monitor.update(hit, start)
                     kibo_sample = start, bool(hit), round(float(score), 3), alerted
                     if alerted:
-                        logging.info("特殊奇波提醒 分数 %.2f", score)
+                        logging.info("特殊キボ通知 スコア %.2f", score)
                         self.events.put(("special_kibo", start))
                 except Exception:
                     self.special_kibo_failed = True
-                    logging.exception("特殊奇波提醒出错")
+                    logging.exception("特殊キボ通知でエラーが発生しました")
             if (tracker.visible != was_visible or tracker.matchable != was_matchable
                     or (pending and fix and not tracker.provisional)):
                 epoch += 1
@@ -569,7 +569,7 @@ class LiveWorker:
                 try:
                     vote, elapsed = future.result()
                     search_durations.append(elapsed / 1000)
-                    logging.debug("全图搜索 %.1f 毫秒", elapsed)
+                    logging.debug("全域検索 %.1f ミリ秒", elapsed)
                     if request_epoch != epoch or not tracker.matchable:
                         outcome = "epoch-reset"
                     else:
@@ -582,10 +582,10 @@ class LiveWorker:
                             outcome = tracker.search_outcome
                             if verified:
                                 fix = verified
-                                state = "已定位"
+                                state = "測定済み"
                     outcomes.append(search_outcome(vote, elapsed, result_scope, outcome))
                 except Exception:
-                    logging.exception("全图搜索失败")
+                    logging.exception("全域検索に失敗しました")
                     if request_epoch == epoch and tracker.matchable:
                         tracker.finish_search(None, sample_time, result_scope, completed=start)
                 pending = None
@@ -625,14 +625,14 @@ class LiveWorker:
             prior = client_metadata["prior"]
             window_metadata = getattr(game_window, "diagnostics", None)
             metadata = {**client_metadata, **(window_metadata if isinstance(window_metadata, dict) else {}),
-                 "game_not_found": capture_state == "未找到游戏",
+                 "game_not_found": capture_state == "ゲームが見つかりません",
                  "dpi_awareness_result": capture_api.DPI_AWARENESS_RESULT,
                  "circle": capture.circle, "circle_source": capture.circle_source,
                  "capture_hint": capture_hint,
                  "prior_distance": prior_distance(capture.circle, prior) if capture.circle and prior else None,
                  "region_choice": region or "auto", "searched_scope": scope or "auto",
                  "loaded_regions": list(matcher.levels), "search_outcomes": tuple(outcomes)}
-            located = frame is not None and fix is not None and state == "已定位"
+            located = frame is not None and fix is not None and state == "測定済み"
             heading = estimate_heading(frame) if located else None
             elapsed = (perf_counter()-start)*1000
             fps = 1/(start-last_time) if last_time is not None else 0
@@ -640,7 +640,7 @@ class LiveWorker:
             if state != previous_state:
                 logging.info("%s", state)
                 previous_state = state
-            display_state = "正在校准小地图" if calibrating and capture_state != "抓屏失败" else state
+            display_state = "ミニマップを調整中" if calibrating and capture_state != "画面キャプチャ失敗" else state
             self.events.put(("frame", (generation, fix, display_state, elapsed, fps, heading)))
             if foreground and isinstance(capture, Capture):
                 foreground = capture.foreground_now()
@@ -651,10 +651,10 @@ class LiveWorker:
                 sweep.reset(keep_mount=capture.client_key == previous_key)
                 sweep.auto_context = None
             sweep.publish_ocr(recording or (foreground and auto_options[0]))
-            if "刷奇波识别" not in self.sampling_paused:
-                self.sample_optional("刷奇波识别", sweep.sample, start, snapshot,
+            if "キボ周回の認識" not in self.sampling_paused:
+                self.sample_optional("キボ周回の認識", sweep.sample, start, snapshot,
                                      fix if located else None, generation, recording)
-            self.sample_optional("自动标记", sweep.sample_auto, start, snapshot,
+            self.sample_optional("探索済み自動化", sweep.sample_auto, start, snapshot,
                                  fix if located else None, generation,
                                  auto_options if foreground else (False, auto_options[1]))
             image, visible = last_frame, tracker.visible
@@ -694,7 +694,7 @@ class LiveWorker:
                     for observed, values in diagnostic_transitions],
             )
             self.diagnostic_snapshot = image, foreground, visible, metadata
-            period = 1 if capture_state == "未找到游戏" else self.period
+            period = 1 if capture_state == "ゲームが見つかりません" else self.period
             self.stop.wait(max(0, period - (perf_counter()-start)))
 
 
@@ -903,7 +903,7 @@ def timed_search(matcher, frame, region, scales=SCALES, clean=None):
         fix = matcher.global_search(frame, scales, region, clean=clean)
     elapsed = (perf_counter()-start)*1000
     if scales is WIDE_SCALES:
-        logging.info("宽范围搜索 %.1f 毫秒，最佳比例 %s，分数 %s", elapsed,
+        logging.info("広域検索 %.1f ミリ秒、最適倍率 %s、スコア %s", elapsed,
                      f"{fix.scale:.2f}" if fix else "—", f"{fix.score:.3f}" if fix else "—")
     return fix, elapsed
 
@@ -912,7 +912,7 @@ def replay(folder, matcher, region=None):
     tracker = Tracker(matcher, region)
     paths = sorted(folder.glob("*.png"))
     if not paths:
-        raise ValueError(f"目录中没有截图 {folder}")
+        raise ValueError(f"フォルダーにスクリーンショットがありません {folder}")
     for index, path in enumerate(paths):
         now = int(path.stem)/5 if path.stem.isdecimal() else index/5
         frame = read_image(path)
@@ -926,7 +926,7 @@ def replay(folder, matcher, region=None):
             verified = tracker.verify_search(vote, frame, now, now, scope)
             if verified:
                 fix = verified
-                state = "已定位"
+                state = "測定済み"
         yield path, now, fix, state, tracking_ms, global_ms
 
 
@@ -936,15 +936,15 @@ def selftest(folder):
     total = locked = 0
     for path, now, fix, state, _, _ in replay(folder, matcher):
         frame = read_image(path)
-        heading = estimate_heading(frame) if state != "小地图不可见" else None
-        total += state != "小地图不可见"
-        locked += state == "已定位"
+        heading = estimate_heading(frame) if state != "ミニマップが見えません" else None
+        total += state != "ミニマップが見えません"
+        locked += state == "測定済み"
         coordinates = (f"{fix.region} {fix.x:.0f},{fix.y:.0f} "
-                       f"分数={fix.score:.3f}") if fix else "—"
+                       f"スコア={fix.score:.3f}") if fix else "—"
         angle = "—" if heading is None else f"{heading:.0f}°"
-        print(f"{path.name} {state} {coordinates} 朝向={angle}")
+        print(f"{path.name} {state} {coordinates} 向き={angle}")
     if total:
-        print(f"定位 {locked}/{total} ({locked/total:.1%})")
+        print(f"測定 {locked}/{total} ({locked/total:.1%})")
 
 
 def make_lan(maps_getter):
@@ -975,7 +975,7 @@ def bring_existing_window_to_front():
     except OSError:
         pass
     user.FindWindowW.restype = w.HWND
-    hwnd = wait_for_existing_window(lambda: user.FindWindowW(None, "蓝原更好的地图 · APbetterMap"))
+    hwnd = wait_for_existing_window(lambda: user.FindWindowW(None, "APbetterMap 日本語版"))
     if not hwnd:
         return
     hwnd = w.HWND(hwnd)
@@ -989,8 +989,8 @@ def bring_existing_window_to_front():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="蓝原更好的地图 APbetterMap")
-    parser.add_argument("--selftest", type=Path, metavar="截图目录", help="离线跟踪截图")
+    parser = argparse.ArgumentParser(description="APbetterMap 日本語版")
+    parser.add_argument("--selftest", type=Path, metavar="スクリーンショットのフォルダー", help="スクリーンショットをオフラインで追跡")
     args = parser.parse_args()
     if args.selftest:
         cv2.setNumThreads(2)
@@ -999,22 +999,22 @@ def main():
     try:
         run_window()
     except Exception as error:
-        logging.exception("蓝原更好的地图启动失败")
+        logging.exception("APbetterMap の起動に失敗しました")
         show_startup_error(error)
 
 
 def show_startup_error(error):
     import ctypes
     ctypes.windll.user32.MessageBoxW(
-        None, f"蓝原更好的地图启动失败：{error}，详见 logs\\bsm.log",
-        "蓝原更好的地图", 0x10)
+        None, f"APbetterMap の起動に失敗しました：{error}。詳細は logs\\bsm.log を参照してください",
+        "APbetterMap", 0x10)
 
 
 def acquire_instance_mutex(kernel):
     mutex = kernel.CreateMutexW(None, False, "Local\\APbetterMap.single")
     error = kernel.GetLastError()
     if not mutex:
-        raise OSError(f"无法创建单实例互斥锁（Windows 错误 {error}）")
+        raise OSError(f"多重起動防止用のミューテックスを作成できません（Windows エラー {error}）")
     return mutex, error == 183
 
 
@@ -1034,7 +1034,7 @@ def run_window():
             pass
         setup_logging(console=sys.stderr is not None)
     except OSError as error:
-        startup_error = map_error_message(f"软件目录或日志目录无法写入（{error}）")
+        startup_error = map_error_message(f"ソフトのフォルダーまたはログフォルダーに書き込めません（{error}）")
     cv2.setNumThreads(2)
     configure_process()
     import tkinter as tk
@@ -1060,7 +1060,7 @@ def run_window():
             try:
                 root.iconbitmap(default=str(icon))
             except tk.TclError:
-                logging.warning("无法设置窗口图标", exc_info=True)
+                logging.warning("ウィンドウアイコンを設定できません", exc_info=True)
         worker = LiveWorker(float(settings["hz"]),
                             None if settings["region"] == "auto" else settings["region"])
         worker.prefer = settings.get("last_region")  # 先加载上次所在的区域
@@ -1071,9 +1071,9 @@ def run_window():
         window = MapWindow(root, settings, worker, make_lan, hotkey, done_hotkey)
         window.show(previous)
         if not hotkey.start(window.overlay.settings["hotkey"]):
-            window.overlay_key_notice.set("快捷键被占用")
+            window.overlay_key_notice.set("ショートカットキーが他で使用されています")
         if not done_hotkey.start(window.overlay.settings["done_hotkey"]):
-            window.done_key_notice.set("快捷键被占用")
+            window.done_key_notice.set("ショートカットキーが他で使用されています")
         window.search_migration()
         root.mainloop()
     finally:

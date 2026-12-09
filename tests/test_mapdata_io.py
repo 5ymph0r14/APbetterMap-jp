@@ -55,6 +55,6 @@ class MapImageIOTests(unittest.TestCase):
                 events = list(worker.drain())
                 self.assertIn(("loading", worker.map_error), events)
                 self.assertIn(("status", worker.map_error), events)
-                self.assertIn("请完整解压到可写的普通文件夹", worker.map_error)
-                self.assertIn("无法创建地图缓存目录" if blocked_cache else "瓦片均无法解码",
+                self.assertIn("書き込み可能な通常のフォルダーにすべて展開してから", worker.map_error)
+                self.assertIn("マップキャッシュのフォルダーを作成できません" if blocked_cache else "タイルをすべてデコードできません",
                               worker.map_error)
