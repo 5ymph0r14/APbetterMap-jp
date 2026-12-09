@@ -23,3 +23,7 @@ promo/
 .pytest_cache/
 # 日本語訳の管理用 CSV（ローカルのみ。アプリは localization/jp.json を読む）
 bsm/names_ja.csv
+# ビルド・配布物（PyInstaller と tools/package_release.py の出力）
+build/
+dist/
+.release/
