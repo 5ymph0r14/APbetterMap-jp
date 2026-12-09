@@ -1,0 +1,24 @@
+# 改行コード：リポジトリ内は LF、作業フォルダーでは CRLF にそろえる
+* text=auto eol=crlf
+
+# テキストとして扱うもの（自動判定の取りこぼし防止）
+*.py text eol=crlf
+*.md text eol=crlf
+*.json text eol=crlf
+*.csv text eol=crlf
+*.html text eol=crlf
+*.iss text eol=crlf
+*.txt text eol=crlf
+
+# バイナリ（改行変換しない）
+*.png binary
+*.gif binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.zip binary
+*.exe binary
+*.wav binary
+*.ttf binary
+*.ttc binary
