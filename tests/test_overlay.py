@@ -52,7 +52,7 @@ class OverlayMathTests(unittest.TestCase):
         overlay.set_affinity = Mock(return_value=True)
         overlay.draw_chrome, overlay.draw, overlay.draw_toast = Mock(), Mock(), Mock()
         client = (0, 0, 2560, 1440)
-        hint = "Ctrl+Alt+M 悬浮窗 · Ctrl+Alt+D 标记完成"
+        hint = "Ctrl+Alt+M オーバーレイ · Ctrl+Alt+D 完了にする"
         with (patch.object(capture, "window_client", return_value=client),
               patch.object(capture, "foreground", return_value=1),
               patch.object(capture, "show_window")):

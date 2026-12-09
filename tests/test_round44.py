@@ -205,7 +205,7 @@ class RoutePresetTests(unittest.TestCase):
         self.assertLess(len(simplified), len(points))
         self.assertEqual([simplified[0], simplified[-1]], [points[0], points[-1]])
         random_points = [[rng.randrange(SIZE), rng.randrange(SIZE)] for _ in range(1000)]
-        with self.assertRaisesRegex(ValueError, "路线太长，请用导出文件分享"):
+        with self.assertRaisesRegex(ValueError, "ルートが長すぎます。エクスポートしたファイルで共有してください"):
             encode_share_code("xysg", [dict(stroke(), points=random_points)])
 
     def test_share_rejects_garbage_oversize_and_out_of_range(self):

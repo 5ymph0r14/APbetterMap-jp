@@ -55,7 +55,7 @@ def evaluate_sequence(maps, folder):
     max_speed = 0
     for path, now, fix, state, track_ms, global_ms in replay(folder, matcher):
         counts["total"] += 1
-        counts["visible"] += state != "小地图不可见"
+        counts["visible"] += state != "ミニマップが見えません"
         counts["locked"] += fix is not None
         if track_ms is not None:
             tracking.append(track_ms)

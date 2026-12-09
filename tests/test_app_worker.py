@@ -19,7 +19,7 @@ class WorkerTests(unittest.TestCase):
         worker.sweep_active.set()
         capture = Mock(window_snapshot=(None, None, None), client_key=None, circle=None,
                        circle_source="default", is_foreground=False)
-        capture.grab.return_value = None, "未找到游戏"
+        capture.grab.return_value = None, "ゲームが見つかりません"
         with (patch.object(app, "perf_counter", side_effect=count(step=.01)),
               patch.object(app, "SweepSampler") as sampler,
               self.assertLogs(level="ERROR") as logs):
@@ -32,7 +32,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(sampler.return_value.sample_auto.call_count, 3)
         self.assertEqual(sampler.return_value.sample.call_count, 3)
         self.assertEqual([msg for kind, msg in events if kind == "sampling_paused"],
-                         ["刷奇波识别出错，已暂停", "自动标记出错，已暂停（详见日志）"])
+                         ["キボ周回の認識でエラーが発生したため一時停止しました", "探索済み自動化でエラーが発生したため一時停止しました（詳細はログを参照）"])
         self.assertEqual(len(logs.records), 2)
         self.assertTrue(all(record.exc_info for record in logs.records))
 
@@ -52,8 +52,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(capture.return_value.close.call_count, 6)
         self.assertEqual(wait.call_count, 5)
         self.assertEqual(len(logs.records), 6)
-        self.assertEqual(list(worker.drain()), [("status", "定位出错，正在重启定位…")] * 5
-                         + [("worker_failed", "运行错误，请查看日志")])
+        self.assertEqual(list(worker.drain()), [("status", "測定でエラーが発生しました。測定を再起動しています…")] * 5
+                         + [("worker_failed", "実行エラーが発生しました。ログを確認してください")])
 
     def test_missing_region_does_not_block_local_tracking(self):
         summary = {"tiles": {"xysg": {"present": 10, "expected": 10, "marked": 0, "missing": 0},
@@ -72,7 +72,7 @@ class WorkerTests(unittest.TestCase):
         relevant = [event for event in events if event[0] in ("maps", "assets_missing")]
         self.assertEqual(relevant, [("maps", {"xysg": data.return_value}), ("assets_missing", summary)])
         loading = [payload for kind, payload in events if kind == "loading"]
-        self.assertTrue(loading and loading[0].startswith(("正在读取地图", "正在生成地图缓存")))
+        self.assertTrue(loading and loading[0].startswith(("マップを読み込み中", "マップキャッシュを生成中")))
         self.assertIsNone(loading[-1])  # 加载结束时收起加载卡片
         matcher.assert_called_once_with({"xysg": data.return_value})
         worker.track.assert_called_once()
@@ -83,7 +83,7 @@ class WorkerTests(unittest.TestCase):
         worker.stop.is_set.side_effect = [False, True]
         capture = Mock(window_snapshot=(None, None, None), client_key=None, circle=None,
                        circle_source="default", is_foreground=False)
-        capture.grab.return_value = None, "未找到游戏"
+        capture.grab.return_value = None, "ゲームが見つかりません"
         executor = Mock()
         with patch.object(app, "perf_counter", return_value=0):
             worker.track(capture, Mock(levels={}), executor)

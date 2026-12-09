@@ -73,9 +73,9 @@ class ExploreGrid:
             pass
         except OSError as error:
             self.unread = True
-            logging.warning("读取扫图记录失败 %s: %s", path, error)
+            logging.warning("巡回記録の読み込みに失敗 %s: %s", path, error)
         except (ValueError, cv2.error) as error:
-            logging.warning("扫图记录已损坏 %s: %s", path, error)
+            logging.warning("巡回記録が破損しています %s: %s", path, error)
             try:  # 坏文件改名留底，免得之后被新记录覆盖后再也找不回
                 os.replace(path, path.with_name(f"{path.name}.broken"))
             except OSError:
@@ -141,7 +141,7 @@ class ExploreGrid:
             except FileNotFoundError:
                 pass
             except (ValueError, cv2.error):
-                logging.warning("扫图记录已损坏，将被覆盖 %s", self.path)
+                logging.warning("巡回記録が破損しているため上書きします %s", self.path)
             # 仍是 OSError（读不了）就原样抛出：这次不保存，下次再试，不覆盖原记录。
             self.unread = False
         try:

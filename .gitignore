@@ -3,6 +3,7 @@ maps/tiles/
 maps/poi/
 maps/cache/
 maps/native/
+maps/*.part
 # 本地截图样本、AI 协作记录
 samples/
 ai/
@@ -17,3 +18,8 @@ __pycache__/
 *.pyc
 # 宣传片成片（体积大，不进仓库）
 promo/
+#jp
+.venv/
+.pytest_cache/
+# 日本語訳の管理用 CSV（ローカルのみ。アプリは localization/jp.json を読む）
+bsm/names_ja.csv

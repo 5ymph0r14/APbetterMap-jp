@@ -172,7 +172,7 @@ def load_previous(candidate):
     folder = candidate.folder
     if (not _plain_stat(folder, stat.S_ISDIR) or folder.resolve() != folder
             or not (result := _read_progress(folder))):
-        raise ValueError("旧版本进度已不可用")
+        raise ValueError("旧バージョンの進捗はもう利用できません")
     path = folder / "config.json"
     return result[1], config.read_settings(path) if _plain_stat(path, stat.S_ISREG) else {}
 

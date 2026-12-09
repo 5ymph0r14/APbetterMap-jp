@@ -78,13 +78,13 @@ class TrackerTest(unittest.TestCase):
         tracker = Tracker(matcher)
         self.assertEqual(tracker.offer_global(anchor, 0), anchor)
         frame = object()
-        self.assertEqual(tracker.step(frame, .2)[:2], (anchor, "跟踪中(弱)"))
-        self.assertEqual(tracker.step(frame, .8)[:2], (anchor, "跟踪中(弱)"))
+        self.assertEqual(tracker.step(frame, .2)[:2], (anchor, "追跡中(弱)"))
+        self.assertEqual(tracker.step(frame, .8)[:2], (anchor, "追跡中(弱)"))
         self.assertGreater(matcher.local.call_args_list[1].args[2],
                            matcher.local.call_args_list[0].args[2])
-        self.assertEqual(tracker.step(frame, .9)[:2], (recovered, "已定位"))
-        self.assertEqual(tracker.step(frame, 1.5)[:2], (recovered, "跟踪中(弱)"))
-        self.assertEqual(tracker.step(frame, 2.0)[:2], (None, "未定位"))
+        self.assertEqual(tracker.step(frame, .9)[:2], (recovered, "測定済み"))
+        self.assertEqual(tracker.step(frame, 1.5)[:2], (recovered, "追跡中(弱)"))
+        self.assertEqual(tracker.step(frame, 2.0)[:2], (None, "未測定"))
         self.assertIsNone(tracker.anchor)
         self.assertTrue(tracker.search_due(2.0))
 
@@ -168,10 +168,10 @@ class LocalizationTest(unittest.TestCase):
         first = read_image(samples / "0847.png")
         tracker.offer_global(self.matcher.global_search(first, (1.70,)), 0)
         fix, state, _ = tracker.step(read_image(samples / "0848.png"), .2)
-        self.assertEqual(state, "已定位")
+        self.assertEqual(state, "測定済み")
         self.assertIsNotNone(fix)
         hidden = read_image(samples / "0594.png")
-        self.assertEqual(tracker.step(hidden, .4)[1], "小地图不可见")
+        self.assertEqual(tracker.step(hidden, .4)[1], "ミニマップが見えません")
         self.assertIsNone(tracker.anchor)
 
     def test_reacquires_after_distant_teleport(self):
@@ -187,7 +187,7 @@ class LocalizationTest(unittest.TestCase):
         tracker.offer_global(Fix("xysg", 3237, 6129, scale, .8, .2), 0)
         with patch("bsm.locator.minimap_visible", return_value=True):
             self.assertIsNone(tracker.step(frame, 1.2)[0])
-        self.assertEqual(tracker.step(None, 1.4)[1], "小地图不可见")
+        self.assertEqual(tracker.step(None, 1.4)[1], "ミニマップが見えません")
         with patch("bsm.locator.minimap_visible", return_value=True):
             self.assertIsNone(tracker.step(frame, 2)[0])
         self.assertTrue(tracker.search_due(2))

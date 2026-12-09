@@ -10,6 +10,7 @@ import logging
 import re
 import zlib
 
+from .i18n import ja, ja_name
 from .mapdata import NATIVE, ROOT, SIZE
 
 FILES = {"xysg": "tc-100000.js", "fls": "tc-101000.js", "xll": "tc-200000.js"}
@@ -91,17 +92,17 @@ def decode(path):
 def decode_text(text):
     match = re.search(r'"(H4sI[A-Za-z0-9+/=]+)"', text)
     if not match:
-        raise ValueError("无法解析点位文件")
+        raise ValueError("ポイントファイルを解析できません")
     try:
         return json.loads(gzip.decompress(base64.b64decode(match[1])))
     except (EOFError, zlib.error, RecursionError) as error:
-        raise ValueError("点位文件解压失败") from error
+        raise ValueError("ポイントファイルの展開に失敗しました") from error
 
 
 def point_entries(payload):
     points = payload.get("points") if isinstance(payload, dict) else None
     if not isinstance(points, list):
-        raise ValueError("点位文件缺少有效的 points 列表")
+        raise ValueError("ポイントファイルに有効な points リストがありません")
     return points
 
 
@@ -139,7 +140,7 @@ class POIIndex:
         for p in self.points:
             self.grid[math.floor(p.x/CELL), math.floor(p.y/CELL)].append(p)
         self.categories = sorted({p.category for p in self.points})
-        self.search_text = [(p, p.name.casefold(), p.category.casefold()) for p in self.points]
+        self.search_text = [(p, p.name.casefold(), f"{p.category}\n{ja(p.category)}".casefold()) for p in self.points]
 
     @classmethod
     def load(cls, region):
@@ -151,9 +152,9 @@ class POIIndex:
             if isinstance(p, dict) and p.get("markerType") == "spawner":
                 continue
             if not valid_point(p):
-                logging.warning("忽略区域 %s 的无效点位", region)
+                logging.warning("エリア %s の無効なポイントを無視しました", region)
                 continue
-            points.append(Point(str(p["id"]), p.get("displayName") or p["categoryLabel"],
+            points.append(Point(str(p["id"]), ja_name(p.get("displayName") or p["categoryLabel"]),
                                 point_category(p), p["map"]["lng"] + offset,
                                 height - p["map"]["lat"] + offset))
         return cls(points)
@@ -221,6 +222,6 @@ class POIIndex:
 
 def direction(dx, dy):
     if not (dx or dy):
-        return "当前位置"
-    return ("北", "东北", "东", "东南", "南", "西南", "西", "西北")[
+        return "現在地"
+    return ("北", "北東", "東", "南東", "南", "南西", "西", "北西")[
         round(math.atan2(dx, -dy)/(math.pi/4)) % 8]

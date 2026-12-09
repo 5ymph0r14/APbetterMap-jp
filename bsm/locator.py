@@ -18,7 +18,7 @@ FOG_MIN_PATCH = 800
 FOG_PADDING = (7, 7)
 FOG_LIMIT = .60
 MIN_USABLE_FRACTION = .30
-FOG_STATE = "未探索区域"
+FOG_STATE = "未探索エリア"
 
 
 def features(bgr, kind):
@@ -519,11 +519,11 @@ class Tracker:
         self.fogged, self.matchable = fogged, matchable
         if not visible:
             self.interrupted_anchor = interrupted
-            return None, "小地图不可见", None
+            return None, "ミニマップが見えません", None
         if fogged:
             return None, FOG_STATE, None
         if not matchable:
-            return None, "搜索中", None
+            return None, "検索中", None
         # After one missing HUD frame, use the old position only as a search
         # origin. Never publish it via the weak-tracking hold path.
         if interrupted:
@@ -535,19 +535,19 @@ class Tracker:
                 if (locally_unique(hit, TRACK_SCORE)
                         and math.hypot(hit.x-origin.x, hit.y-origin.y) <= radius):
                     self.lock(hit, now)
-                    return hit, "已定位", "tracking"
+                    return hit, "測定済み", "tracking"
         if self.anchor:
             previous, captured = self.anchor
             dt = now - captured
             if dt <= 0:
-                return None, "搜索中", None
+                return None, "検索中", None
             if dt <= 1.2:
                 radius = 10 + MAX_SPEED*dt
                 hit = self.matcher.local(frame, previous, radius, **prepared)
                 if (hit and hit.score >= TRACK_SCORE
                         and math.hypot(hit.x-previous.x, hit.y-previous.y) <= radius):
                     self.lock(hit, now)
-                    return hit, "已定位", "tracking"
+                    return hit, "測定済み", "tracking"
                 # Look for competitors beyond the motion gate before accepting
                 # a weak peak inside it.
                 if now >= self.next_weak_check:
@@ -563,13 +563,13 @@ class Tracker:
                         and math.hypot(weak.x-previous.x, weak.y-previous.y) <= radius):
                     self.provisional = True
                     self.lock(weak, now)
-                    return weak, "已定位", "tracking"
+                    return weak, "測定済み", "tracking"
                 if dt <= TRACK_HOLD:
-                    return previous, "跟踪中(弱)", "tracking"
+                    return previous, "追跡中(弱)", "tracking"
             self.lose()
-            state, mode = "未定位", "tracking"
+            state, mode = "未測定", "tracking"
         else:
-            state, mode = "搜索中", None
+            state, mode = "検索中", None
         origin = self.confirmed_fix
         if origin and now - self.confirmed_fix_time <= RELOCK_MAX_AGE:
             if self.lost_since is None:
@@ -586,6 +586,6 @@ class Tracker:
                 hit = self.try_continuity_relock(frame, now, **prepared)
             if hit:
                 self.lock(hit, now)
-                return hit, "已定位", "tracking"
+                return hit, "測定済み", "tracking"
         return None, state, mode
 

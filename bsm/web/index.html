@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>蓝原更好的地图</title>
+<title>APbetterMap</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -26,7 +26,7 @@
 * { box-sizing:border-box }
 html, body { overscroll-behavior:none; overflow:hidden; height:100% }
 body { margin:0; overflow:hidden; background:var(--map); color:var(--text);
-  font:14px system-ui,"Microsoft YaHei",sans-serif; touch-action:pan-y;
+  font:14px system-ui,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif; touch-action:pan-y;
   user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
 canvas { position:fixed; top:0; left:0; width:100%; height:var(--viewport-height,100%);
   touch-action:none; cursor:grab }
@@ -79,33 +79,33 @@ p { margin:4px 0 0; color:var(--muted) }
 </style>
 </head>
 <body>
-<canvas id="map" aria-label="地图"></canvas>
+<canvas id="map" aria-label="マップ"></canvas>
 <header>
-  <strong id="region">地图</strong>
-  <span id="status" role="status">正在连接</span>
-  <button id="follow" aria-pressed="true">跟随</button>
-  <button id="sweepVisibility" aria-label="显示已扫区域" aria-pressed="false">已扫区域</button>
-  <button id="sweepButton" aria-expanded="false">刷奇波</button>
-  <button id="theme" aria-label="切换主题" aria-pressed="false">◐</button>
+  <strong id="region">マップ</strong>
+  <span id="status" role="status">接続中</span>
+  <button id="follow" aria-pressed="true">追従</button>
+  <button id="sweepVisibility" aria-label="巡回済みエリアを表示" aria-pressed="false">巡回済み</button>
+  <button id="sweepButton" aria-expanded="false">キボ周回</button>
+  <button id="theme" aria-label="テーマを切り替え" aria-pressed="false">◐</button>
   <span id="mapNotices" role="status" hidden></span>
 </header>
-<section id="sweepPanel" aria-label="刷奇波" hidden>
+<section id="sweepPanel" aria-label="キボ周回" hidden>
   <p id="sweepStats" role="status"></p>
-  <button id="sweepRecord" aria-pressed="false">扫图</button>
-  <button id="spawnVisibility" title="压暗不会刷新奇波的区域（刷新点周围 40 米）" aria-pressed="false">刷新范围</button>
-  <button id="sweepClear">清空今日</button>
-  <button id="sweepUndoClear" disabled>撤销清空</button>
+  <button id="sweepRecord" aria-pressed="false">巡回</button>
+  <button id="spawnVisibility" title="キボが出現しないエリアを暗くする（出現ポイントの周囲 40 m）" aria-pressed="false">キボ出現範囲</button>
+  <button id="sweepClear">今日の記録を消去</button>
+  <button id="sweepUndoClear" disabled>消去を取り消す</button>
   <p id="sweepActionStatus" role="status" hidden></p>
   <div id="sweepCatches"></div>
 </section>
-<div id="offline" role="status" hidden>连接已断开</div>
-<section id="sheet" aria-label="点位详情" hidden>
+<div id="offline" role="status" hidden>接続が切断されました</div>
+<section id="sheet" aria-label="ポイントの詳細" hidden>
   <div class="detail">
     <img id="pin" alt="">
     <div><h1 id="name"></h1><p id="details"></p></div>
-    <button id="close" aria-label="关闭详情">✕</button>
+    <button id="close" aria-label="詳細を閉じる">✕</button>
   </div>
-  <button id="done">标记完成</button>
+  <button id="done">完了にする</button>
   <p id="actionStatus" role="status" hidden></p>
 </section>
 <script>
@@ -430,11 +430,11 @@ async function loadSweep(delay = SWEEP_RETRY_MS) {
     const covered = kc + bc, total = kt + bt;
     const summary = sweep.catch_summary;
     const pct = sweep.area_fraction == null ? "—" : Math.round(100 * sweep.area_fraction) + "%";
-    $("sweepStats").textContent = `今日已扫 ${pct}（${state.region_name}）· 点位覆盖 ${covered}/${total} · 每天 04:00（北京时间）清空 · 今日特殊奇波 ${summary.total} · 异色 ${summary.variant} · 星彩 ${summary.star} · 闪光 ${summary.shiny}`;
+    $("sweepStats").textContent = `今日の巡回 ${pct}（${state.region_name}）· ポイント網羅 ${covered}/${total} · 毎日 5:00（日本時間）に消去 · 今日の特殊キボ ${summary.total} · 異彩 ${summary.variant} · 星彩 ${summary.star} · 輝き ${summary.shiny}`;
     const catches = document.createDocumentFragment();
     for (const record of sweep.catches) {
       const button = document.createElement("button");
-      button.textContent = record.time + " · " + (record.name || record.prefix || "闪光");
+      button.textContent = record.time + " · " + (record.name || ({"异色": "異彩", "星彩": "星彩"}[record.prefix] ?? record.prefix) || "輝き");
       button.onclick = () => {
         follow(false);
         center(record.x, record.y);
@@ -450,7 +450,7 @@ async function loadSweep(delay = SWEEP_RETRY_MS) {
     needsDraw = true;
   } catch {
     if (!controller.signal.aborted && !expired && activePage && !sweep) {
-      $("sweepStats").textContent = "无法加载刷奇波记录";
+      $("sweepStats").textContent = "キボ周回の記録を読み込めません";
       sweepTimer = setTimeout(() => loadSweep(Math.min(MAX_RETRY_MS, delay * 2)), delay);
     }
   }
@@ -477,7 +477,7 @@ async function sweepAction(action, displayed = sweep) {
   } catch (error) {
     if (!expired && region === state.region) {
       const message = $("sweepActionStatus");
-      message.textContent = error.message.startsWith("扫图") ? error.message : "刷奇波设置更新失败";
+      message.textContent = error.message.startsWith("巡回") ? error.message : "キボ周回の設定を更新できませんでした";
       message.hidden = false;
       loadSweep();
     }
@@ -502,7 +502,7 @@ let clearTimer, clearSnapshot;
 function resetSweepClear() {
   clearTimeout(clearTimer);
   clearTimer = clearSnapshot = null;
-  $("sweepClear").textContent = "清空今日";
+  $("sweepClear").textContent = "今日の記録を消去";
 }
 $("sweepClear").onclick = () => {
   if (expired || !activePage || !sweep) return;
@@ -511,7 +511,7 @@ $("sweepClear").onclick = () => {
     resetSweepClear();
     sweepAction("clear", displayed);
   } else {
-    $("sweepClear").textContent = "确认清空";
+    $("sweepClear").textContent = "本当に消去";
     clearSnapshot = sweep;
     clearTimer = setTimeout(resetSweepClear, 4000);
   }
@@ -668,7 +668,7 @@ function useState(next) {
     $("sweepUndoClear").disabled = true;
     loadSpawnLayer(state.region, null);
     resetSweepClear();
-    $("sweepStats").textContent = "正在加载…";
+    $("sweepStats").textContent = "読み込み中…";
     $("sweepActionStatus").hidden = true;
     $("sweepCatches").textContent = "";
   }
@@ -686,8 +686,8 @@ function useState(next) {
   }
   $("region").textContent = state.region_name;
   $("status").textContent = state.notice || state.state;
-  $("status").dataset.level = state.state === "已定位" ? "ok" :
-    /^(搜索中|跟踪中)/.test(state.state) ? "wait" : "off";
+  $("status").dataset.level = state.state === "測定済み" ? "ok" :
+    /^(検索中|追跡中)/.test(state.state) ? "wait" : "off";
   if (regionChanged) { loadPois(); loadSweep(); }
   updateSheet();
   needsDraw = true;
@@ -706,7 +706,7 @@ function showConnection(message) {
   banner.hidden = !message;
   if (message) {
     banner.textContent = message;
-    $("status").textContent = expired ? "链接已失效" : "正在重连";
+    $("status").textContent = expired ? "リンクの有効期限が切れました" : "再接続中";
     $("status").dataset.level = "off";
   }
   layoutPanels();
@@ -739,14 +739,14 @@ function expireLink() {
     controller.abort();
   }
   pendingRequests.clear();
-  showConnection("链接已失效，请在电脑上重新扫码");
+  showConnection("リンクの有効期限が切れました。PC で QR コードを読み取り直してください");
 }
 async function reconnect() {
   if (!activePage || expired || reconnectTimer !== null || !stream) return;
   disconnect();
   const attempt = connection;
   const probe = new AbortController();
-  showConnection("连接中断，正在重连…");
+  showConnection("接続が切れました。再接続しています…");
   const pause = retry;
   retry = Math.min(8000, retry * 2);
   reconnectTimer = setTimeout(() => {
@@ -760,9 +760,9 @@ async function reconnect() {
       return response.headers.get("X-Events-Full") === "1";
     }, {}, probe);
     if (attempt !== connection) return;
-    if (full) showConnection("手机连接数已满，正在重试…");
+    if (full) showConnection("スマホの接続数が上限に達しています。再試行しています…");
   } catch {
-    if (attempt === connection) showConnection("无法连接电脑，请检查 Wi-Fi 和电脑端手机同步");
+    if (attempt === connection) showConnection("PC に接続できません。Wi-Fi と PC 側のスマホ同期を確認してください");
   }
   if (attempt !== connection) return;
   clearTimeout(reconnectTimer);
@@ -854,8 +854,8 @@ function refreshNearbyPois() {
 }
 function showMapNotices(payload) {
   const notices = [];
-  if (payload?.filtered) notices.push("按电脑端筛选显示");
-  if (payload?.nearby != null) notices.push(`点位较多，只显示附近 ${payload.nearby} 个`);
+  if (payload?.filtered) notices.push("PC 側の絞り込みで表示中");
+  if (payload?.nearby != null) notices.push(`ポイントが多いため、近くの ${payload.nearby} 件のみ表示`);
   const label = $("mapNotices");
   label.textContent = notices.join(" · ");
   label.hidden = !notices.length;
@@ -905,9 +905,9 @@ function updateSheet() {
   $("name").textContent = point.name;
   const distance = state.fix && state.m_per_px ?
     Math.round(Math.hypot(point.x - state.x, point.y - state.y) * state.m_per_px) : null;
-  $("details").textContent = point.category + (distance == null ? "" : " · " + distance + " 米");
+  $("details").textContent = (point.label ?? point.category) + (distance == null ? "" : " · " + distance + " m");
   $("done").hidden = category(point).group === "custom";
-  $("done").textContent = point.done ? "取消完成" : "标记完成";
+  $("done").textContent = point.done ? "完了を取り消す" : "完了にする";
   $("done").disabled = pendingAction !== null;
 }
 function select(id) {
@@ -945,7 +945,7 @@ $("done").onclick = async () => {
     if (state.region === action.region && current && current.done !== action.done) throw Error();
   } catch {
     if (!expired && state.region === action.region && selected === action.id) {
-      $("actionStatus").textContent = "未能同步完成状态，请重试";
+      $("actionStatus").textContent = "完了状態を同期できませんでした。再試行してください";
       $("actionStatus").hidden = false;
     }
   } finally {

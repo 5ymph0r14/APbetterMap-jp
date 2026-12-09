@@ -28,14 +28,14 @@ class CaptureHealth:
 
     def update(self, now, frame, state, fullscreen, foreground, hwnd, *, dark_client=False):
         problem = None
-        if state == "抓屏失败":
-            problem = "抓屏失败"
+        if state == "画面キャプチャ失敗":
+            problem = "画面キャプチャ失敗"
         elif fullscreen and foreground and (dark_client or self.dark(frame)):
-            problem = "全屏画面过暗"
+            problem = "全画面の映像が暗すぎます"
         identity = hwnd, problem
         if identity != self.problem:
             self.problem, self.since = identity, now
-        return f"{problem}，请试试无边框或窗口化" if problem and now - self.since >= 3 else None
+        return f"{problem}。ボーダーレスまたはウィンドウモードをお試しください" if problem and now - self.since >= 3 else None
 
     @staticmethod
     def dark(frame):
@@ -159,7 +159,7 @@ def game_title_fallback(title, class_name, width, height):
 
 def game_title_keyword(title):
     title = title.casefold()
-    for keyword in ("蓝色星原", "旅谣"):
+    for keyword in ("蓝色星原", "旅谣", "アズールプロミリア"):
         if keyword in title:
             return keyword
     if LATIN_TITLE.search(title):
@@ -171,7 +171,8 @@ WEB_BROWSERS = {"chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc
                 "qqbrowser", "sogouexplorer", "2345explorer", "liebao", "maxthon", "quark", "chromium"}
 # 浏览器里标题带游戏名的多半是视频、攻略、Wiki 页面，只有像云游戏的才放进「可能是游戏」。
 NOT_CLOUD_PAGE = ("哔哩哔哩", "bilibili", "视频", "攻略", "wiki", "百科", "贴吧", "知乎", "抖音",
-                  "小红书", "youtube", "直播", "地图工具", "taptap")
+                  "小红书", "youtube", "直播", "地图工具", "taptap",
+                  "動画", "まとめ", "配信", "マップツール")
 
 
 def web_browser(exe_stem):
@@ -422,7 +423,7 @@ class Capture:
         self.calibration.pop(size, None)
         self.manual_used = None
         if circle is not None and size not in self.manual:
-            raise ValueError("小地图位置超出游戏画面")
+            raise ValueError("ミニマップの位置がゲーム画面の外にあります")
         if self.client_size() == size:
             self.circle = None
             self.circle_source = "default"
@@ -446,9 +447,9 @@ class Capture:
     def report(self, state, now):
         if self.client_key is None:
             return
-        if state == "已定位" or state.startswith("跟踪中"):
+        if state == "測定済み" or state.startswith("追跡中"):
             self.last_good = now
-        if state == "已定位":
+        if state == "測定済み":
             self.recovery_index = 0
             if self.circle is not None and not self.cloud and self.circle_source != "manual":
                 width, height = self.client_key[1:3]
@@ -460,7 +461,7 @@ class Capture:
         try:
             save_calibration(size, self.circle)
         except OSError:
-            logging.exception("保存小地图校准失败")
+            logging.exception("ミニマップ位置調整の保存に失敗しました")
         else:
             self.calibration[size] = list(self.circle)
 
@@ -472,7 +473,7 @@ class Capture:
         previous = self.logged_calibration
         if (previous is None or previous[:2] != (size, source)
                 or max(abs(a-b) for a, b in zip(previous[2], circle)) > 2):
-            logging.info("小地图校准: %s %s -> 中心(%.0f,%.0f) 半径%.0f", size, source, *circle)
+            logging.info("ミニマップ位置調整: %s %s -> 中心(%.0f,%.0f) 半径%.0f", size, source, *circle)
             self.logged_calibration = size, source, circle
 
     def _grab(self, roi):
@@ -573,7 +574,7 @@ class Capture:
     def grab(self, now, calibrating=lambda: None, *, defer_recovery=False):
         from mss.exception import ScreenShotError
         if now < self.retry_screen_at:
-            return None, "抓屏失败"
+            return None, "画面キャプチャ失敗"
         try:
             if self.screen is None:
                 self.screen = self.screen_factory()
@@ -584,13 +585,13 @@ class Capture:
             try:
                 self.close()
             except ScreenShotError:
-                logging.debug("关闭抓屏失败", exc_info=True)
+                logging.debug("画面キャプチャの終了に失敗しました", exc_info=True)
             self.retry_screen_at = now + self.screen_backoff
             self.screen_backoff = min(8, 2 * self.screen_backoff)
             self.next_find = self.next_calibration = now
             self._window_snapshot = (self.hwnd, None, None)
             self.is_foreground = False
-            return None, "抓屏失败"
+            return None, "画面キャプチャ失敗"
         self.screen_backoff = .5
         return result
 
@@ -610,7 +611,7 @@ class Capture:
                 preference.diagnostics = None
             self.client_key = None
             self._window_snapshot = (self.hwnd, None, None)
-            return None, "未找到游戏"
+            return None, "ゲームが見つかりません"
         left, top, width, height = client
         monitor = monitor_from_window(self.hwnd, 2) if sys.platform == "win32" else None
         self.fullscreen = False
@@ -670,7 +671,7 @@ class Capture:
             # 玩家手动框选过小地图：直接用，不再自动校准或换位置。
             if self.circle != manual or self.circle_source != "manual":
                 self.circle, self.circle_source, self.check_cache = manual, "manual", False
-                logging.info("小地图校准: %s manual -> 中心(%.0f,%.0f) 半径%.0f", self.client_size(), *manual)
+                logging.info("ミニマップ位置調整: %s manual -> 中心(%.0f,%.0f) 半径%.0f", self.client_size(), *manual)
         recover = now - self.last_good >= 10
         recovery_due = max(self.next_calibration, self.last_good + 10)
         if manual is not None:
@@ -688,22 +689,22 @@ class Capture:
                 self._calibrate(*client, size, recover=recover, cloud_frame=cloud_frame)
         if isinstance(preference, GameWindowPreference):
             preference.diagnostics = ({
-                "window_type": "云游戏窗口", "viewport_rect": self.viewport,
+                "window_type": "クラウドゲームのウィンドウ", "viewport_rect": self.viewport,
                 "window_class": preference["class"], "window_exe_stem": preference["exe_stem"],
             } if cloud else None)
         if cloud and self.circle is None:
             self._window_snapshot = (self.hwnd, client, None)
-            return None, "小地图不可见"
+            return None, "ミニマップが見えません"
         roi, padding = capture_roi(*client, self.circle)
         screen_roi = tuple(roi[k] for k in ("left", "top", "width", "height")) if roi else None
         self._window_snapshot = (self.hwnd, client, screen_roi)
         if roi is None or self.occluded(*screen_roi):
-            return None, "小地图不可见"
+            return None, "ミニマップが見えません"
         if not roi["width"] or not roi["height"]:
             return pad_roi(np.zeros((0, 0, 3), dtype=np.uint8), padding), None
         center = w.POINT(roi["left"] + roi["width"]//2, roi["top"] + roi["height"]//2)
         if ancestor(window_from_point(center), 2) != self.hwnd:
-            return None, "小地图不可见"
+            return None, "ミニマップが見えません"
         frame = self._grab(roi)
         self.dark_client = CaptureHealth.dark(frame)
         return pad_roi(frame, padding), None

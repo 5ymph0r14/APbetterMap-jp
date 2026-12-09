@@ -197,7 +197,7 @@ class AutoMarkTests(unittest.TestCase):
             Point(str(i), label, label, meters / METERS_PER_PIXEL["xysg"], 0)
             for i, (label, meters) in enumerate((("自定义标记", 1), ("乌咪", 2), ("星律", 3),
                                                   ("奇波解谜", 4), ("宝箱", 5), ("信件", 6),
-                                                  ("信件", 21), ("特殊奇波", 1)))
+                                                  ("信件", 21), ("特殊キボ", 1)))
         ]
         index = POIIndex(points)
         for hint, expected in ((None, 1), ("astraxiom", 2), ("chest", 1), ("reading", 1),
@@ -232,7 +232,7 @@ class AutoMarkTests(unittest.TestCase):
             self.assertEqual(window.done, set())
             window.mark_auto_done(2, window.fix, "chest", 10)
             self.assertEqual(window.done, {"c"})
-            window.show_done_feedback.assert_called_once_with("✓ 自动标记：宝箱（0 米）", 10, chest)
+            window.show_done_feedback.assert_called_once_with("✓ 探索済み自動化：宝箱（0 m）", 10, chest)
             window.undo_last()
             window.mark_auto_done(2, window.fix, "chest", 10)
             self.assertEqual(window.done, set())

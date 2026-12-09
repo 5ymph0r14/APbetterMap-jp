@@ -51,7 +51,7 @@ class PointTests(unittest.TestCase):
         index = POIIndex([Point("a", "箱", "宝箱", 253, 255), Point("b", "箱", "宝箱", 257, 253),
                           Point("c", "箱", "宝箱", 280, 255), Point("d", "草", "采集物", 255, 255)])
         result = index.nearby(255, 255, {}, {"a"})
-        self.assertEqual([(p.id, direction) for p, _, direction in result], [("b", "东北"), ("c", "东")])
+        self.assertEqual([(p.id, direction) for p, _, direction in result], [("b", "北東"), ("c", "東")])
         self.assertAlmostEqual(result[0][1], math.sqrt(8))
 
     def test_visible_thins_and_preserves_selection(self):
@@ -97,7 +97,7 @@ class MinimapTests(unittest.TestCase):
         tracker.offer_global(Fix("fls", 814, 4672, 1.70, .8, .2), 0)
         frame = read_image(ROOT / "samples" / "live1" / "0510.png")
         fix, state, _ = tracker.step(frame, .4)
-        self.assertEqual(state, "已定位")
+        self.assertEqual(state, "測定済み")
         self.assertLess(math.dist((fix.x, fix.y), (822, 4682)), 4)
 
     def test_heading_rotated_sample(self):

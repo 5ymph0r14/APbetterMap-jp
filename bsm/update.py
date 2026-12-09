@@ -8,9 +8,23 @@ from urllib.request import Request, urlopen
 
 from .version import VERSION
 
-REPO = "KaCarl19/APbetterMap"
-LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
-RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+# 新バージョンの確認先（日本語版のリポジトリ）
+REPO = "5ymph0r14/APbetterMap-jp"
+# マップ素材パック（APbetterMap-assets-*.zip）の取得先。素材パックは元の中国語版のリリースにだけあるため、こちらは元のまま。
+ASSETS_REPO = "KaCarl19/APbetterMap"
+
+
+def latest_api(repo):
+    return f"https://api.github.com/repos/{repo}/releases/latest"
+
+
+def releases_page(repo):
+    return f"https://github.com/{repo}/releases/latest"
+
+
+LATEST_API = latest_api(REPO)
+RELEASES_PAGE = releases_page(REPO)
+ASSETS_LATEST_API = latest_api(ASSETS_REPO)
 USER_AGENT = f"APbetterMap/{VERSION}"  # 如实标明是本软件发出的请求
 
 
@@ -27,13 +41,13 @@ def is_newer(tag, current=VERSION):
     return bool(latest and now and latest > now)
 
 
-def latest_release(timeout=8, opener=urlopen):
+def latest_release(timeout=8, opener=urlopen, repo=REPO):
     """返回 {"tag", "page", "assets": [{"name", "url", "size"}]}；网络失败时抛出异常。"""
-    request = Request(LATEST_API, headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT})
+    request = Request(latest_api(repo), headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT})
     with opener(request, timeout=timeout) as reply:
         payload = json.loads(reply.read(2_000_000).decode("utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError("发布信息格式不正确")
+        raise ValueError("リリース情報の形式が正しくありません")
     assets = []
     for a in payload.get("assets") or ():
         if not isinstance(a, dict):
@@ -45,8 +59,8 @@ def latest_release(timeout=8, opener=urlopen):
         assets.append({"name": str(a.get("name", "")), "url": str(a.get("browser_download_url", "")), "size": size})
     page = str(payload.get("html_url") or "")
     # 只打开 GitHub 上的 https 链接（被劫持的网络/门户页返回别的地址时退回发布页）。
-    if not page.startswith(f"https://github.com/{REPO}/"):
-        page = RELEASES_PAGE
+    if not page.startswith(f"https://github.com/{repo}/"):
+        page = releases_page(repo)
     return {"tag": str(payload.get("tag_name", "")), "page": page, "assets": assets}
 
 

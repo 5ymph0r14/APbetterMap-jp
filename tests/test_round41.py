@@ -92,14 +92,14 @@ class GameWindowTest(unittest.TestCase):
         window.game_missing_since = None
         window.game_window_buttons = Mock()
         window.game_window_buttons.winfo_manager.return_value = ""
-        window.update_game_window_buttons("未找到游戏", 0)
-        window.update_game_window_buttons("未找到游戏", 4.99)
-        window.update_game_window_buttons("小地图不可见", 5)
-        window.update_game_window_buttons("未找到游戏", 6)
-        window.update_game_window_buttons("未找到游戏", 10.99)
+        window.update_game_window_buttons("ゲームが見つかりません", 0)
+        window.update_game_window_buttons("ゲームが見つかりません", 4.99)
+        window.update_game_window_buttons("ミニマップが見えません", 5)
+        window.update_game_window_buttons("ゲームが見つかりません", 6)
+        window.update_game_window_buttons("ゲームが見つかりません", 10.99)
         window.game_window_buttons.pack.assert_not_called()
         window.status_label = Mock()
-        window.update_game_window_buttons("未找到游戏", 11)
+        window.update_game_window_buttons("ゲームが見つかりません", 11)
         window.game_window_buttons.pack.assert_called_once()
 
     def test_diagnostics_list_only_engine_windows_when_game_missing(self):

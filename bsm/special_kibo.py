@@ -25,7 +25,7 @@ def load_template():
     path = root / "assets" / "special_kibo_minimap.png"
     template = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
     if template is None:
-        raise ValueError("无法读取特殊奇波模板")
+        raise ValueError("特殊キボのテンプレートを読み込めません")
     return template
 
 

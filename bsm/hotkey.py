@@ -28,7 +28,7 @@ def parse_hotkey(value):
 
 
 def hotkey_hint(settings):
-    return f"{settings['hotkey']} 悬浮窗 · {settings['done_hotkey']} 标记完成"
+    return f"{settings['hotkey']} オーバーレイ · {settings['done_hotkey']} 完了にする"
 
 
 def event_hotkey(keycode, state):
@@ -75,7 +75,7 @@ class GlobalHotkey:
 
 class _Binding(Thread):
     def __init__(self, combo, events, binding_id):
-        super().__init__(daemon=True, name="悬浮窗快捷键")
+        super().__init__(daemon=True, name="オーバーレイのショートカットキー")
         self.binding_id = binding_id
         self.combo = combo
         self.events = events

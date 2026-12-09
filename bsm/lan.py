@@ -23,6 +23,7 @@ from PIL import Image, ImageColor
 
 from . import fsutil
 from .explore import COVERAGE_ALPHA, SIDE
+from .i18n import ja
 from .mapdata import REGIONS, RESOURCES, ROOT, SIZE, read_tile
 from .poi import CATEGORIES, FALLBACK, GAME_ICONS, LANDMARKS, enabled
 from .regions import REGION_FILE, load_regions, region_revision
@@ -41,7 +42,7 @@ SSE_CLIENT_LIMIT = 12
 SSE_PING_SECONDS = 10
 ACCEPT_FAILURE_LIMIT = 50
 POI_LIMIT = 3000
-SWEEP_CONFLICT = "扫图记录已更新，请刷新后重试"
+SWEEP_CONFLICT = "巡回記録が更新されました。再読み込みしてから再試行してください"
 DESTRUCTIVE_SWEEP_ACTIONS = ("clear", "undo_clear")
 
 
@@ -129,7 +130,7 @@ def load_token(path):
         pass
     except OSError:
         # 文件在但读不了（被占用/没权限）：本次用临时令牌，不覆盖原文件，免得手机上的旧链接永久失效。
-        logging.warning("读取手机同步令牌失败，本次使用临时令牌", exc_info=True)
+        logging.warning("スマホ同期トークンの読み込みに失敗したため、今回は一時トークンを使用します", exc_info=True)
         return secrets.token_urlsafe(9)
     token = secrets.token_urlsafe(9)
     temporary = path.with_name(f".lan-{secrets.token_hex(6)}.tmp")
@@ -138,7 +139,7 @@ def load_token(path):
         temporary.write_text(json.dumps({"token": token}), encoding="utf-8")
         fsutil.replace(temporary, path)
     except OSError:
-        logging.warning("保存手机同步令牌失败，本次使用临时令牌", exc_info=True)
+        logging.warning("スマホ同期トークンの保存に失敗したため、今回は一時トークンを使用します", exc_info=True)
     finally:
         fsutil.discard(temporary)
     return token
@@ -229,7 +230,7 @@ class LocalHTTPServer(ThreadingHTTPServer):
             self.slots.release()
 
     def handle_error(self, request, client_address):
-        logging.debug("手机同步请求失败", exc_info=True)
+        logging.debug("スマホ同期のリクエストに失敗しました", exc_info=True)
 
 
 class LanServer:
@@ -263,7 +264,7 @@ class LanServer:
 
     def start(self, port=8765, host="0.0.0.0"):
         if self.http is not None:
-            raise RuntimeError("手机同步已启动")
+            raise RuntimeError("スマホ同期を開始しました")
         page = RESOURCES / "bsm" / "web" / "index.html"
         if not page.is_file():
             page = ROOT / "bsm" / "web" / "index.html"
@@ -280,7 +281,7 @@ class LanServer:
                 if candidate == candidates[-1]:
                     raise
         self.port = self.http.server_port
-        self.thread = Thread(target=self.serve, name="手机同步", daemon=True)
+        self.thread = Thread(target=self.serve, name="スマホ同期", daemon=True)
         self.thread.start()
         return self.port
 
@@ -296,9 +297,9 @@ class LanServer:
                     # 睡眠唤醒、换网卡时 select/accept 可能报错一次；连续出错才放弃。
                     failures += 1
                     if failures == 1:
-                        logging.warning("手机同步收请求出错，继续运行", exc_info=True)
+                        logging.warning("スマホ同期のリクエスト受信でエラーが発生しました（処理は継続します）", exc_info=True)
                     if failures >= ACCEPT_FAILURE_LIMIT:
-                        logging.exception("手机同步监听已中断")
+                        logging.exception("スマホ同期の待ち受けが中断されました")
                         break
                     http.stopped.wait(min(1, .05 * failures))
         finally:
@@ -367,7 +368,7 @@ class LanServer:
             group, color, _ = CATEGORIES.get(p.category, FALLBACK)
             categories[p.category] = {"icon": ICON_KEYS.get(p.category, ICON_KEYS[None]),
                                       "color": color, "group": group, "game_icon": p.category in GAME_ICONS}
-            records.append(dict(id=p.id, name=p.name, category=p.category, x=p.x, y=p.y,
+            records.append(dict(id=p.id, name=p.name, category=p.category, label=ja(p.category), x=p.x, y=p.y,
                                 done=p.id in done))
             if p.category != "自定义标记":
                 ids.add(p.id)
@@ -487,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def log_request(self, code="-", size="-"):
-        logging.debug("手机同步 %s %s", self.command, code)
+        logging.debug("スマホ同期 %s %s", self.command, code)
 
     def reply(self, code, body=b"", mime="text/plain; charset=utf-8", cache="no-store", cookie=None,
               etag=None, events_full=False):

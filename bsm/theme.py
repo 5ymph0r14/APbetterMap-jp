@@ -20,8 +20,8 @@ PALETTES = {
         "DANGER": "#4A2329", "DANGER_HOVER": "#612C34", "DANGER_TEXT": "#F6BEB8",
         "THUMB": "#3E4D63", "THUMB_ACTIVE": "#6E829E", "HINT": "#A0AFC5", "OK_RING": "#265E4B",
         "SCALE_BG": (17, 25, 37, 224), "SCALE_TEXT": "#EEF2F8",
-        "GROUPS": {"传送": "#7EBDF7", "收集": "#EBC67A", "玩法": "#C4ACFA", "生物": "#F2A2CA",
-                   "首领": "#F59D93", "任务": "#DBC09E", "我的": "#7CD9C9"},
+        "GROUPS": {"ワープ": "#7EBDF7", "収集": "#EBC67A", "ギミック": "#C4ACFA", "生物": "#F2A2CA",
+                   "ボス": "#F59D93", "クエスト": "#DBC09E", "マイ": "#7CD9C9"},
         "CARD_ELEVATED": "#202B3D",
         "PRESSED": "#1D283A",
         "DISABLED_BG": "#192230",
@@ -43,8 +43,8 @@ PALETTES = {
         "DANGER": "#FBE5E5", "DANGER_HOVER": "#F5CECE", "DANGER_TEXT": "#A62622",
         "THUMB": "#BCC7D6", "THUMB_ACTIVE": "#8999AF", "HINT": "#536176", "OK_RING": "#B7E4D3",
         "SCALE_BG": (255, 255, 255, 232), "SCALE_TEXT": "#182230",
-        "GROUPS": {"传送": "#205E9E", "收集": "#795008", "玩法": "#5E3DB5", "生物": "#9E3068",
-                   "首领": "#B02E23", "任务": "#735430", "我的": "#126455"},
+        "GROUPS": {"ワープ": "#205E9E", "収集": "#795008", "ギミック": "#5E3DB5", "生物": "#9E3068",
+                   "ボス": "#B02E23", "クエスト": "#735430", "マイ": "#126455"},
         "CARD_ELEVATED": "#FEFFFF",
         "PRESSED": "#DCE5F2",
         "DISABLED_BG": "#ECEFF4",
@@ -130,12 +130,12 @@ def apply_theme(root):
     style.theme_use("clam")
     style.configure(".", background=C.PANEL, foreground=C.TEXT, fieldbackground=C.FIELD,
                     bordercolor=C.BORDER, lightcolor=C.PANEL, darkcolor=C.PANEL,
-                    insertcolor=C.TEXT, font=("Microsoft YaHei UI", 10))
+                    insertcolor=C.TEXT, font=("Yu Gothic UI", 10))
     style.configure("TButton", padding=(9, 4))
     style.configure("Muted.TLabel", foreground=C.MUTED)
     style.configure("Card.TFrame", background=C.FIELD, bordercolor=C.BORDER, relief="solid", borderwidth=1)
-    style.configure("Title.TLabel", foreground=C.TEXT, font=("Microsoft YaHei UI", 10, "bold"))
-    style.configure("Status.TLabel", background=C.STATUS, foreground=C.MUTED, font=("Microsoft YaHei UI", 9))
+    style.configure("Title.TLabel", foreground=C.TEXT, font=("Yu Gothic UI", 10, "bold"))
+    style.configure("Status.TLabel", background=C.STATUS, foreground=C.MUTED, font=("Yu Gothic UI", 9))
     style.configure("Card.TLabel", background=C.FIELD)
     style.configure("Elevated.TLabel", background=C.CARD_ELEVATED)
     style.configure("Thin.Vertical.TScrollbar", width=8, arrowsize=0, background=C.THUMB,

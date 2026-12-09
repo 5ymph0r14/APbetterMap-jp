@@ -83,7 +83,7 @@ class MarkerShareTests(unittest.TestCase):
             encode_marker_code(REGION, [])
 
     def test_too_many_for_code(self):
-        markers = [{"id": str(i), "name": f"标记{i}号点位", "x": i * 13 % 8192, "y": i * 71 % 8192}
+        markers = [{"id": str(i), "name": f"マーカー{i}号点位", "x": i * 13 % 8192, "y": i * 71 % 8192}
                    for i in range(400)]
         with self.assertRaises(ValueError):
             encode_marker_code(REGION, markers)
@@ -155,7 +155,7 @@ class ManualMinimapCaptureTests(unittest.TestCase):
             source = Capture()
             for now in range(0, 40, 3):
                 source.grab(now)
-                source.report("小地图不可见", now)
+                source.report("ミニマップが見えません", now)
             calibrate.assert_not_called()
             self.assertEqual(source.circle, (300, 250, 140))
             self.assertEqual(source.circle_source, "manual")
@@ -210,11 +210,11 @@ class ManualMinimapAnyWindowTests(unittest.TestCase):
             preference.hwnd = 17
             for now in range(0, 30, 3):
                 frame, state = source.grab(now)
-                source.report(state or "搜索中", now)
+                source.report(state or "検索中", now)
             calibrate.assert_not_called()
             self.assertTrue(source.cloud)
             self.assertEqual((source.circle, source.circle_source), ((120, 110, 70), "manual"))
-            self.assertNotEqual(state, "小地图不可见")
+            self.assertNotEqual(state, "ミニマップが見えません")
 
 
 class DesktopTests(unittest.TestCase):
@@ -250,7 +250,7 @@ class DesktopTests(unittest.TestCase):
         window = self.win
         window.begin_save_route()
         self.assertFalse(window.saved_editor.winfo_manager())
-        self.assertIn("还没有路线", window.status.get())
+        self.assertIn("まだルートがありません", window.status.get())
 
     def test_marker_code_copy_and_paste(self):
         window = self.win
@@ -262,7 +262,7 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual([m["name"] for m in window.store.markers(window.region)], ["测试点"])
         window.paste_marker_code()
         self.assertEqual(len(window.store.markers(window.region)), 1)
-        self.assertIn("重复", window.status.get())
+        self.assertIn("重複", window.status.get())
         self.assertTrue(code.startswith(MARKER_PREFIX))
 
     def test_alert_sound_choose_and_reset(self):
@@ -303,7 +303,7 @@ class DesktopTests(unittest.TestCase):
         self.assertAlmostEqual(state["circle"][0], x + 1, delta=.01)
         window.close_minimap_picker = window.close_minimap_picker  # 保持真实关闭逻辑
         footer_buttons = [w for w in card.winfo_children()[-1].winfo_children() if hasattr(w, "label")]
-        use = next(w for w in footer_buttons if w.label == "使用这个位置")
+        use = next(w for w in footer_buttons if w.label == "この位置を使う")
         self.assertTrue(use.enabled)
         use.command()
         size, circle = window.worker.manual_minimap.get_nowait()
@@ -329,20 +329,20 @@ class DesktopTests(unittest.TestCase):
         for _ in range(len(steps) - 1):
             window.tour_move(1)
             self.assertIsNotNone(window.tour_card)
-        self.assertEqual(window.tour_next.label, "完成")
+        self.assertEqual(window.tour_next.label, "完了")
         window.tour_move(-1)
         self.assertEqual(window.tour_index, len(steps) - 2)
         window.skip_tour()
         self.assertIsNone(window.tour_card)
         self.assertTrue(window.store.data["onboarding_done"])
         self.assertIsNotNone(window.announcement_card)  # 第一次跳过后接着弹公告
-        self.assertIn("跳过", window.status.get())
+        self.assertIn("スキップ", window.status.get())
         window.start_tour()
         self.assertIsNone(window.announcement_card)
         for _ in steps:
             window.tour_move(1)
         self.assertIsNone(window.tour_card)
-        self.assertIn("完成", window.status.get())
+        self.assertIn("完了", window.status.get())
 
     def test_first_run_schedules_tour_instead_of_announcement(self):
         window = self.win

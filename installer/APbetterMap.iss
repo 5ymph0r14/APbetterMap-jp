@@ -16,16 +16,17 @@
 #endif
 
 [Setup]
-AppId={{CE99802E-D3F0-40E7-81D5-F3B0EB2DC3C5}
-AppName=蓝原更好的地图 APbetterMap
+; 日本語版は元の中国語版と別のアプリとして扱う（同時にインストールしても上書きしない）
+AppId={{C617A741-D4C7-4B5F-AA39-80E4CBC71595}
+AppName=APbetterMap 日本語版
 AppVersion={#AppVersion}
-AppVerName=蓝原更好的地图 APbetterMap {#AppVersion}
+AppVerName=APbetterMap 日本語版 {#AppVersion}
 AppPublisher=APbetterMap
-AppPublisherURL=https://github.com/KaCarl19/APbetterMap
-AppSupportURL=https://github.com/KaCarl19/APbetterMap/issues
-AppUpdatesURL=https://github.com/KaCarl19/APbetterMap/releases
-DefaultDirName={localappdata}\Programs\APbetterMap
-DefaultGroupName=蓝原更好的地图
+AppPublisherURL=https://github.com/5ymph0r14/APbetterMap-jp
+AppSupportURL=https://github.com/5ymph0r14/APbetterMap-jp/issues
+AppUpdatesURL=https://github.com/5ymph0r14/APbetterMap-jp/releases
+DefaultDirName={localappdata}\Programs\APbetterMap-jp
+DefaultGroupName=APbetterMap 日本語版
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -36,8 +37,8 @@ CloseApplications=yes
 RestartApplications=no
 SetupIconFile={#DistDir}\_internal\assets\app.ico
 UninstallDisplayIcon={app}\APbetterMap.exe
-UninstallDisplayName=蓝原更好的地图 APbetterMap
-OutputBaseFilename=APbetterMap-v{#AppVersion}-win64-setup
+UninstallDisplayName=APbetterMap 日本語版
+OutputBaseFilename=APbetterMap-jp-v{#AppVersion}-win64-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -45,10 +46,10 @@ UsePreviousAppDir=yes
 UsePreviousTasks=yes
 
 [Languages]
-Name: "chs"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式:"
+Name: "desktopicon"; Description: "デスクトップにショートカットを作成"; GroupDescription: "ショートカット:"
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -58,12 +59,12 @@ Source: "{#RepoDir}\maps\native\*"; DestDir: "{app}\maps\native"; Flags: ignorev
 Source: "{#NoticeFile}"; DestDir: "{app}"; DestName: "素材来源与免责声明.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\蓝原更好的地图"; Filename: "{app}\APbetterMap.exe"; WorkingDir: "{app}"
-Name: "{group}\卸载 蓝原更好的地图"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\蓝原更好的地图"; Filename: "{app}\APbetterMap.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\APbetterMap 日本語版"; Filename: "{app}\APbetterMap.exe"; WorkingDir: "{app}"
+Name: "{group}\APbetterMap 日本語版をアンインストール"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\APbetterMap 日本語版"; Filename: "{app}\APbetterMap.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\APbetterMap.exe"; Description: "立即运行 蓝原更好的地图"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\APbetterMap.exe"; Description: "APbetterMap 日本語版を今すぐ起動"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; 运行时生成的缓存和日志总是删除；进度（data\、config.json）卸载时询问
@@ -78,9 +79,9 @@ begin
   begin
     if DirExists(ExpandConstant('{app}\data')) or FileExists(ExpandConstant('{app}\config.json')) then
     begin
-      if MsgBox('是否同时删除地图进度和设置？' + #13#10 + #13#10 +
-                '选「否」会保留在：' + ExpandConstant('{app}') + #13#10 +
-                '以后重新安装到同一位置会自动继续使用。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      if MsgBox('マップの進捗と設定も削除しますか？' + #13#10 + #13#10 +
+                '「いいえ」を選ぶと次の場所に残ります：' + ExpandConstant('{app}') + #13#10 +
+                '同じ場所に再インストールすると、そのまま引き継がれます。', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         DelTree(ExpandConstant('{app}\data'), True, True, True);
         DeleteFile(ExpandConstant('{app}\config.json'));

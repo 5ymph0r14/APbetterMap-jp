@@ -73,10 +73,10 @@ class Round48Tests(unittest.TestCase):
         health = capture.CaptureHealth()
         dark = np.zeros((20, 20, 3), np.uint8)
         self.assertIsNone(health.update(0, dark, None, True, True, 1))
-        self.assertIn("无边框", health.update(3, dark, None, True, True, 1))
+        self.assertIn("ボーダーレス", health.update(3, dark, None, True, True, 1))
         self.assertIsNone(health.update(4, dark, None, False, True, 1))
-        self.assertIsNone(health.update(5, None, "抓屏失败", False, False, 1))
-        self.assertIn("窗口化", health.update(8, None, "抓屏失败", False, False, 1))
+        self.assertIsNone(health.update(5, None, "画面キャプチャ失敗", False, False, 1))
+        self.assertIn("ウィンドウモード", health.update(8, None, "画面キャプチャ失敗", False, False, 1))
 
     def test_t4_cloud_viewport_change_recalibrates_with_same_client_size(self):
         with patch.object(capture, "load", return_value={"calibration": {}}), patch("mss.mss"):
@@ -123,7 +123,7 @@ class Round48Tests(unittest.TestCase):
         with (patch.dict("sys.modules", modules),
               patch.object(kibo_catch, "monotonic", side_effect=[0, 1, 31])):
             sampler.publish_ocr(True)
-            self.assertIn("缺少中文 OCR 语言包", sampler.events.get()[1])
+            self.assertIn("中国語の OCR 言語パックがありません", sampler.events.get()[1])
             sampler.publish_ocr(True)
             self.assertTrue(sampler.events.empty())
             sampler.publish_ocr(True)
@@ -173,14 +173,14 @@ class Round48Tests(unittest.TestCase):
             window.save_diagnostic()
             thread.assert_called_once()
             thread.call_args.kwargs["target"]()
-        export.assert_called_once_with((None, False, False, {"tracker_state": "尚未生成抓屏快照"}))
+        export.assert_called_once_with((None, False, False, {"tracker_state": "画面キャプチャのスナップショットがまだありません"}))
         self.assertEqual(window.worker.events.get(), ("diagnostic_saved", ("folder", False)))
 
     def test_t9_diagnostic_omits_cloud_title(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             exported = diagnose.export((None, True, False, {
-                "window_type": "云游戏窗口", "window_title": "Private account", "window_exe_stem": "chrome",
+                "window_type": "クラウドゲームのウィンドウ", "window_title": "Private account", "window_exe_stem": "chrome",
             }), directory=root, temp_directory=root, log_path=root / "missing.log")
             result = json.loads((exported / "diag.json").read_text(encoding="utf-8"))
         self.assertNotIn("window_title", result)
@@ -207,7 +207,7 @@ class Round48Tests(unittest.TestCase):
               patch.object(app.special_kibo, "detect_score", return_value=(False, 0)),
               self.assertLogs(level="ERROR")):
             tracker.return_value.matchable = False
-            tracker.return_value.step.return_value = None, "搜索中", None
+            tracker.return_value.step.return_value = None, "検索中", None
             worker.track(source, Mock(levels={}), Mock())
         self.assertEqual(load.call_count, 2)
         self.assertFalse(worker.special_kibo_failed)
@@ -321,7 +321,7 @@ class Round48Tests(unittest.TestCase):
 
     def test_a6_search_debounces_and_caps_materialized_rows(self):
         window = ui.MapWindow.__new__(ui.MapWindow)
-        hits = [SimpleNamespace(id=i, name="矿", category="点位") for i in range(245)]
+        hits = [SimpleNamespace(id=i, name="矿", category="ポイント") for i in range(245)]
         window.query = Mock(get=Mock(return_value="矿"))
         window.pois = {"xysg": Mock(search=Mock(return_value=hits))}
         window.region = "xysg"
@@ -338,7 +338,7 @@ class Round48Tests(unittest.TestCase):
         self.assertEqual(window.root.after.call_args.args[0], 150)
         window.root.after.call_args.args[1]()
         self.assertEqual(len(window.set_list.call_args.args[1]), 200)
-        self.assertIn("还有 45 项", window.search_feedback.set.call_args.args[0])
+        self.assertIn("ほかに 45 件", window.search_feedback.set.call_args.args[0])
 
     def test_a7_old_region_job_cannot_clear_new_pending_key(self):
         self.addCleanup(regions.forget_regions)

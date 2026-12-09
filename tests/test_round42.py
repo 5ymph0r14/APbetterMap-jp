@@ -19,7 +19,7 @@ WINDOWS = {
     2: ("chrome.exe", "Chrome_WidgetWin_1", "新闻", (1920, 1080), 12),
     3: ("explorer.exe", "CabinetWClass", "文件夹", (1280, 720), 13),
     4: ("Taskmgr.exe", "TaskManagerWindow", "任务管理器", (1280, 720), 14),
-    5: ("python.exe", "TkTopLevel", "地图", (1280, 720), capture.os.getpid()),
+    5: ("python.exe", "TkTopLevel", "マップ", (1280, 720), capture.os.getpid()),
     6: ("client.exe", "Other", "", (1280, 720), 16),
     7: ("client.exe", "Tool", "工具", (1280, 720), 17),
     8: ("client.exe", "Other", "小窗口", (640, 359), 18),
@@ -92,17 +92,17 @@ class WindowPickerTests(unittest.TestCase):
             def labels():
                 return [rows.itemcget(item, "text") for item in rows.find_all() if rows.type(item) == "text"]
 
-            self.assertIn("当前", labels())
+            self.assertIn("現在", labels())
             self.assertIn("chrome.exe · 1280×720 · 网页", labels())
             self.assertNotIn("新闻", labels())
             window.toggle_other_game_windows()
             root.update_idletasks()
             self.assertIn("新闻", labels())
-            self.assertEqual(labels().count("当前"), 1)
+            self.assertEqual(labels().count("現在"), 1)
             scan.return_value = ([], [])
             window.refresh_game_window_choices()
             root.update_idletasks()
-            self.assertIn("未检测到游戏窗口，打开游戏后点「刷新」", labels())
+            self.assertIn("ゲームウィンドウが見つかりません。ゲームを起動してから「更新」を押してください", labels())
             self.assertEqual(window.close_game_window_card(), "break")
             self.assertIsNone(window.game_window_card)
 
@@ -170,13 +170,13 @@ class CloudCalibrationTests(unittest.TestCase):
                 self.assertIsNone(state)
                 self.assertIsNotNone(image)
                 self.assertEqual(source.preferred_window.diagnostics["viewport_rect"], (0, top, 1280, 720))
-            source.report("已定位", 12)
+            source.report("測定済み", 12)
             self.assertEqual(config.load()["calibration"], {})
             root = Path(directory)
             snapshot = (image, True, True, source.preferred_window.diagnostics)
             bundle = diagnose.export(snapshot, directory=root, temp_directory=root, log_path=root / "log")
             data = json.loads((bundle / "diag.json").read_text(encoding="utf-8"))
-            self.assertEqual(data["window_type"], "云游戏窗口")
+            self.assertEqual(data["window_type"], "クラウドゲームのウィンドウ")
             self.assertEqual(data["viewport_rect"], [0, 0, 1280, 720])
             self.assertEqual(data["window_class"], PREFERENCE["class"])
             self.assertEqual(data["window_exe_stem"], "chrome")

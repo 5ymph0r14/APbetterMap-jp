@@ -233,7 +233,7 @@ def encode(text):
     version = next((v for v in range(1, 11)
                     if len(payload) + (3 if v >= 10 else 2) <= _capacity(v)), None)
     if version is None:
-        raise ValueError("内容太长，无法生成二维码")
+        raise ValueError("内容が長すぎて QR コードを生成できません")
     codewords = _interleave(_data_codewords(payload, version), version)
     base = _base(version)
     reserved = [[cell is not None for cell in row] for row in base]

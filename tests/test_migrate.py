@@ -128,7 +128,7 @@ class MigrationTests(unittest.TestCase):
 
         other = UserStore(self.root / "merge" / "user.json")
         other.set_done("xysg", "current", True)
-        other.add_marker("xysg", "新标记", 20, 10)
+        other.add_marker("xysg", "新しいマーカー", 20, 10)
         old_grid = ExploreGrid(other.path.parent / "explored" / "xysg.png")
         old_grid.mark(320, 160, 16)
         old_grid.save()
@@ -178,7 +178,7 @@ class MigrationTests(unittest.TestCase):
             self.assertIsNone(window.migration_card)
             self.assertTrue(window.hide_done.get())
             hotkey.start.assert_called_once_with("Ctrl+Alt+Q")
-            self.assertIn("已导入旧版本进度", window.migration_notice.get())
+            self.assertIn("旧バージョンの進捗をインポートしました", window.migration_notice.get())
             self.assertEqual(UserStore(store.path).done("xysg"), {"old"})
         finally:
             for callback in root.tk.splitlist(root.tk.call("after", "info")):
