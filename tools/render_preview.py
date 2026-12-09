@@ -14,7 +14,7 @@ from bsm.render import BACKGROUND, pin, scale_pill, screen_point, ui_font, viewp
 from bsm.theme import C
 from bsm.widgets import ROW_HEIGHT, Row, layer_groups, row_color
 
-TABS = ("图层", "搜索", "附近", "标记")
+TABS = ("レイヤー", "検索", "周辺", "マーカー")
 
 
 def render(region, center, zoom, width, height, index=None):
@@ -52,9 +52,9 @@ def mock_window(region, center, zoom, width, height, tab):
         return x+size+5
 
     draw.rectangle((0, 0, output.width, 24), fill=C.FIELD)
-    label(10, 12, "蓝原更好的地图 · APbetterMap")
+    label(10, 12, "APbetterMap 日本語版")
     x = 8
-    for text in ("收起侧栏", "自动", "跟随：开", "回到当前位置", "−", "+"):
+    for text in ("收起侧栏", "自動", "跟随：开", "回到当前位置", "−", "+"):
         x = button(x, 30, text, "#28574F" if text == "跟随：开" else C.FIELD)
     draw.ellipse((x+4, 39, x+13, 48), fill="#65D5A1")
     label(x+20, 44, "定位状态", C.MUTED)
@@ -66,19 +66,19 @@ def mock_window(region, center, zoom, width, height, tab):
     nearby = index.nearby(*center, {}, set())
     point = nearby[0][0] if nearby else index.points[0]
     rows = {
-        "搜索": [Row(p.name, p.category, p.category) for p in index.search("传送")][:20],
-        "附近": [Row(p.name, p.category, f"{d:.0f} 像素 · {a}") for p, d, a in nearby],
-        "标记": [Row("探索路线", "自定义标记"), Row("回程入口", "自定义标记")],
+        "検索": [Row(p.name, p.category, p.category) for p in index.search("ワープ")][:20],
+        "周辺": [Row(p.name, p.category, f"{d:.0f} px · {a}") for p, d, a in nearby],
+        "マーカー": [Row("探索路线", "自定义标记"), Row("回程入口", "自定义标记")],
     }
     y = top+35
-    if tab == "图层":
-        rows[tab] = [Row("隐藏已完成 (H)", toggle=False)]
+    if tab == "レイヤー":
+        rows[tab] = [Row("完了済みを隠す (H)", toggle=False)]
         for header, group in layer_groups(totals.keys() | {"自定义标记"},
                                           totals, Counter(), lambda c: enabled(c, {})):
             rows[tab].extend((header, *group))
     else:
-        button(8, y, {"搜索": "传送", "附近": "以玩家位置为准",
-                      "标记": "在视图中心添加"}[tab])
+        button(8, y, {"検索": "ワープ", "周辺": "以玩家位置为准",
+                      "マーカー": "在视图中心添加"}[tab])
         y += 32
 
     card = top+height-115
@@ -112,11 +112,11 @@ def mock_window(region, center, zoom, width, height, tab):
     draw.rectangle((8, card, sidebar-8, card+61), fill=C.FIELD)
     icon = pin(point.category)
     output.paste(icon, (15, card+8), icon)
-    for i, text in enumerate((point.name, point.category, f"坐标 {point.x:.0f}, {point.y:.0f}")):
+    for i, text in enumerate((point.name, point.category, f"座標 {point.x:.0f}, {point.y:.0f}")):
         label(42, card+12+i*18, text)
-    x = button(8, card+65, "标记完成")
+    x = button(8, card+65, "完了にする")
     button(x, card+65, "在地图上居中")
-    label(10, top+height-10, "点位来自游戏配置，可能有未开放的", C.MUTED)
+    label(10, top+height-10, "ポイントはゲームの設定データ由来のため、未実装のものが含まれる場合があります", C.MUTED)
     label(10, top+height+14, f"{REGIONS[region]}  ·  已定位", C.MUTED)
     return output
 

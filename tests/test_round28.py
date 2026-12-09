@@ -184,11 +184,11 @@ class Round28Tests(unittest.TestCase):
             source = capture.Capture()
         first, second = Mock(), Mock()
         source.screen_factory = Mock(side_effect=[first, second])
-        source._grab_window = Mock(side_effect=[ScreenShotError("display"), (None, "未找到游戏")])
-        self.assertEqual(source.grab(1), (None, "抓屏失败"))
-        self.assertEqual(source.grab(1.1), (None, "抓屏失败"))
+        source._grab_window = Mock(side_effect=[ScreenShotError("display"), (None, "ゲームが見つかりません")])
+        self.assertEqual(source.grab(1), (None, "画面キャプチャ失敗"))
+        self.assertEqual(source.grab(1.1), (None, "画面キャプチャ失敗"))
         first.close.assert_called_once()
-        self.assertEqual(source.grab(1.5), (None, "未找到游戏"))
+        self.assertEqual(source.grab(1.5), (None, "ゲームが見つかりません"))
         self.assertIs(source.screen, second)
 
     def test_outside_roi_zero_filled(self):
@@ -247,13 +247,13 @@ class Round28Tests(unittest.TestCase):
         window.diagnostic_buttons = Mock()
         window.diagnostic_buttons.winfo_manager.return_value = ""
         window.status_label = Mock()
-        self.assertIsNone(window.search_hint(None, "搜索中", 0))
-        self.assertIsNone(window.search_hint(None, "搜索中", 14.8))
-        self.assertIsNone(window.search_hint(None, "正在校准小地图", 14.9))
-        self.assertIn("HDR", window.search_hint(None, "搜索中", 15.1))
+        self.assertIsNone(window.search_hint(None, "検索中", 0))
+        self.assertIsNone(window.search_hint(None, "検索中", 14.8))
+        self.assertIsNone(window.search_hint(None, "ミニマップを調整中", 14.9))
+        self.assertIn("HDR", window.search_hint(None, "検索中", 15.1))
         window.diagnostic_buttons.pack_forget.reset_mock()
         window.worker.diagnostic_snapshot = (None, False, False, {})
-        self.assertIn("保存诊断", window.search_hint(None, "小地图不可见", 16))
+        self.assertIn("診断を保存", window.search_hint(None, "ミニマップが見えません", 16))
         window.diagnostic_buttons.pack_forget.assert_not_called()
         window.expire_search_hint(75.2)
         window.diagnostic_buttons.pack_forget.assert_called_once()
@@ -296,7 +296,7 @@ class Round28Tests(unittest.TestCase):
             kind, payload = window.worker.events.get(timeout=10)
         self.assertEqual(kind, "diagnostic_saved")
         window.finish_diagnostic(*payload)
-        window.tracking_notice.assert_called_once_with("保存诊断失败，请查看日志")
+        window.tracking_notice.assert_called_once_with("診断の保存に失敗しました。ログを確認してください")
 
     def test_partial_assets_reload_and_report_count(self):
         worker = app.LiveWorker(5, None)
@@ -311,7 +311,7 @@ class Round28Tests(unittest.TestCase):
             worker.download_assets(Event())
         self.assertEqual(worker.reload_requested(), worker.load_maps.return_value)
         worker.load_maps.assert_called_once()
-        self.assertIn(("assets_ready", "2 个素材下载失败，可重试"), list(worker.drain()))
+        self.assertIn(("assets_ready", "2 件の素材のダウンロードに失敗しました（再試行できます）"), list(worker.drain()))
 
     def test_poi_failure_allows_later_file_to_download(self):
         with TemporaryDirectory() as temp:
@@ -370,8 +370,8 @@ class Round28Tests(unittest.TestCase):
               self.assertLogs(level="ERROR")):
             app.main()
         native.user32.MessageBoxW.assert_called_once_with(
-            None, r"蓝原更好的地图启动失败：Tk 初始化失败，详见 logs\bsm.log",
-            "蓝原更好的地图", 0x10)
+            None, r"APbetterMap の起動に失敗しました：Tk 初始化失败。詳細は logs\bsm.log を参照してください",
+            "APbetterMap", 0x10)
 
     def test_reenabled_sampling_clears_pause_and_error_history(self):
         worker = app.LiveWorker(5, None)
@@ -383,7 +383,7 @@ class Round28Tests(unittest.TestCase):
             worker.resume_sampling.put(feature)
         source = Mock(circle=None, client_key=None, circle_source="default",
                       is_foreground=False, window_snapshot=(None, None, None))
-        source.grab.return_value = None, "未找到游戏"
+        source.grab.return_value = None, "ゲームが見つかりません"
         worker.sweep_active.set()
         with (patch.object(app, "SweepSampler") as sampler,
               patch.object(app, "perf_counter", return_value=2)):

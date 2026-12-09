@@ -80,7 +80,7 @@ class DesktopTests(unittest.TestCase):
         self.root.update_idletasks()
         canvas = self.win.search_list.canvas
         texts = [canvas.itemcget(item, "text") for item in canvas.find_all() if canvas.type(item) == "text"]
-        self.assertIn("搜索当前地图", texts)
+        self.assertIn("現在のマップを検索", texts)
         self.win.query.set("测试")
         clear = self.win.search_box.clear_button
         self.assertEqual(clear.winfo_manager(), "pack")
@@ -95,7 +95,7 @@ class DesktopTests(unittest.TestCase):
         window.select_point(Point(entry["id"], "塔", "自定义标记", 50, 50))
         window.delete_marker()
         self.assertEqual(window.store.markers(region), [])
-        self.assertEqual(window.marker_feedback.get(), "已删除标记「塔」")
+        self.assertEqual(window.marker_feedback.get(), "マーカー「塔」を削除しました")
         self.assertEqual(window.undo_marker_button.winfo_manager(), "pack")
         self.assertEqual(window.undo_last(), "break")
         self.assertEqual(window.store.markers(region), [entry])
@@ -105,12 +105,12 @@ class DesktopTests(unittest.TestCase):
         window = self.win
         self.assertFalse(window.detail_text.winfo_manager())
         window.select_point(smoke.POINT)
-        self.assertIn("未完成", window.detail.get())
+        self.assertIn("未探索", window.detail.get())
         self.assertEqual(window.detail_text.winfo_manager(), "pack")
         window.select_point(None)
         self.assertFalse(window.detail_text.winfo_manager())
         self.assertFalse(window.detail_actions.winfo_manager())
-        window.store.notice = "已从备份恢复"
+        window.store.notice = "バックアップから復元しました"
         window.show_store_notice()
         banner = window.notice_banner
         self.assertEqual(banner.winfo_manager(), "place")
@@ -166,7 +166,7 @@ class DesktopTests(unittest.TestCase):
         window.marker_name.set("")
         window.commit_marker()
         self.root.update_idletasks()
-        self.assertEqual(window.marker_error.cget("text"), "名称不能为空")
+        self.assertEqual(window.marker_error.cget("text"), "名前を入力してください")
         self.assert_fit(window.marker_tab)
 
     def assert_fit(self, parent):

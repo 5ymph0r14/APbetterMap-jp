@@ -48,13 +48,13 @@ class Round33Tests(unittest.TestCase):
         window.cancel_done_feedback = Mock()
         self.store.replace_done("xysg", {"a", "b"})
         self.store.replace_done("fls", {"c"})
-        marker = self.store.add_marker("xysg", "标记", 1, 2)
+        marker = self.store.add_marker("xysg", "マーカー", 1, 2)
         with patch("bsm.ui.messagebox.askyesno", side_effect=[False, True]) as confirm:
             window.clear_region_done()
             self.assertEqual(self.store.done("xysg"), {"a", "b"})
             window.clear_region_done()
-        self.assertIn("2 条", confirm.call_args.args[1])
-        self.assertIn("导出进度", confirm.call_args.args[1])
+        self.assertIn("2 件", confirm.call_args.args[1])
+        self.assertIn("進捗をエクスポート", confirm.call_args.args[1])
         self.assertEqual(UserStore(self.path).done("xysg"), set())
         self.assertEqual(len(window.undo_stack), 1)
         window.region = "fls"
@@ -97,14 +97,14 @@ class Round33Tests(unittest.TestCase):
 
     def test_chrome_uses_chip_state_and_caches_short_text(self):
         window = MapWindow.__new__(MapWindow)
-        window.chip = SimpleNamespace(text="等待地图")
+        window.chip = SimpleNamespace(text="マップを待機中")
         window.chip.update_state = lambda text, _: setattr(window.chip, "text", text)
         overlay = window.overlay = OverlayWindow(None, overlay_defaults(), None)
         overlay.canvas = Mock()
         overlay.canvas.itemcget.return_value = ""
         for item in ("border", "status", "status_bg", "keys_text", "keys_bg", "hint", "hint_bg", "grip"):
             setattr(overlay, item, item)
-        for state in ("未找到游戏", "小地图不可见", "搜索中", "未探索区域", "搜索中（正在检查地图）"):
+        for state in ("ゲームが見つかりません", "ミニマップが見えません", "検索中", "未探索エリア", "搜索中（正在检查地图）"):
             window.update_tracker_status(state, "wait")
             overlay.draw_chrome(300, 300, True, ("", False))
             _, options = next(call for call in overlay.canvas.itemconfigure.call_args_list

@@ -50,7 +50,7 @@ class WinOcr:
 
             engine = OcrEngine.try_create_from_language(Language("zh-Hans-CN"))
             if engine is None:
-                self.disable("缺少中文 OCR 语言包")
+                self.disable("中国語の OCR 言語パックがありません")
                 return None
             self._bitmap = SoftwareBitmap, BitmapPixelFormat.BGRA8, BitmapAlphaMode.PREMULTIPLIED
             self._buffer = CryptographicBuffer
@@ -60,17 +60,17 @@ class WinOcr:
             self.notice = None
             return engine
         except Exception:  # noqa: BLE001
-            self.disable("无法启动中文 OCR")
+            self.disable("中国語の OCR を起動できません")
             return None
 
     def initialize(self):
         with self._lock:
             self._ensure_engine()
 
-    def disable(self, reason="识别连续失败，稍后重试"):
-        notice = f"文字识别不可用：{reason}"
+    def disable(self, reason="認識が連続して失敗しました。しばらくして再試行します"):
+        notice = f"文字認識を利用できません：{reason}"
         if notice != self.notice:
-            logging.warning("%s，已停用自动抓捕识别和自动标记完成，稍后重试", notice)
+            logging.warning("%s。捕獲の自動認識と探索済み自動化を停止しました。しばらくして再試行します", notice)
         self.notice = notice
         self._failed = True
         self._engine = None
@@ -109,7 +109,7 @@ class WinOcr:
                 text = " ".join(line.text.replace(" ", "") for line in result.lines)
             except Exception:  # noqa: BLE001
                 if self._recognize_failures == 0:
-                    logging.exception("Windows OCR 识别失败")
+                    logging.exception("Windows OCR の認識に失敗しました")
                 self._recognize_failures += 1
                 if self._recognize_failures >= 5:
                     self.disable()

@@ -111,14 +111,14 @@ def _clean_markers(raw):
                     and isinstance(entry.get("name"), str) and _number(entry.get("x")) and _number(entry.get("y"))):
                 kept.append({"id": entry["id"], "name": entry["name"][:60], "x": entry["x"], "y": entry["y"]})
             else:
-                logging.warning("忽略区域 %s 的无效标记", region)
+                logging.warning("エリア %s の無効なマーカーを無視しました", region)
         result[region] = kept
     return result
 
 
 DRAW_COLORS = ("#F2C46D", "#FF5A5F", "#38D9F5", "#7CFC8A", "#FFFFFF")
 MAX_STROKES, MAX_POINTS = 300, 3000
-ROUTE_LIMIT_NOTICE = f"本图路线已满 {MAX_STROKES} 条，请先删除一些"
+ROUTE_LIMIT_NOTICE = f"このマップのルートが上限（{MAX_STROKES} 本）に達しました。先にいくつか削除してください"
 ROUTE_APP, ROUTE_KIND, ROUTE_VERSION = "APbetterMap", "route", 2
 ROUTE_EXTENSION = ".apbroute.json"
 ROUTE_FILE_LIMIT = 2 * 1024 * 1024
@@ -136,23 +136,23 @@ SURROGATE = re.compile(r"[\ud800-\udfff]")
 def _clean_drawings(raw, *, strict=False, route_colors=False):
     if not isinstance(raw, dict):
         if strict:
-            raise ValueError("路线数据格式不正确")
+            raise ValueError("ルートデータの形式が正しくありません")
         return {}
     result = {}
     for region, strokes in raw.items():
         if not isinstance(region, str) or not isinstance(strokes, list):
             if strict:
-                raise ValueError("路线数据格式不正确")
+                raise ValueError("ルートデータの形式が正しくありません")
             continue
         if strict and (region not in REGIONS or len(strokes) > MAX_STROKES):
-            raise ValueError("地图无效或路线条数超出上限")
+            raise ValueError("マップが無効か、ルート数が上限を超えています")
         kept = []
         for stroke in strokes:
             if (not isinstance(stroke, dict) or not isinstance(stroke.get("id"), str)
                     or not stroke["id"] or not isinstance(stroke.get("points"), list)):
                 if strict:
-                    raise ValueError("路线格式不正确")
-                logging.warning("忽略区域 %s 的无效路线", region)
+                    raise ValueError("ルートの形式が正しくありません")
+                logging.warning("エリア %s の無効なルートを無視しました", region)
                 continue
             if strict and (len(stroke["id"]) > STROKE_ID_LIMIT
                            or re.search(r"[\ud800-\udfff]", stroke["id"])
@@ -160,7 +160,7 @@ def _clean_drawings(raw, *, strict=False, route_colors=False):
                            or any(not isinstance(pt, list) or len(pt) != 2
                                   or any(not _number(v) or not 0 <= v <= SIZE for v in pt)
                                   for pt in stroke["points"])):
-                raise ValueError("路线编号或坐标无效，或点数超出上限")
+                raise ValueError("ルートの番号・座標が無効か、点の数が上限を超えています")
             points = [[float(min(SIZE, max(0, x))), float(min(SIZE, max(0, y)))]
                       for x, y in (pt for pt in stroke["points"][:MAX_POINTS]
                                    if isinstance(pt, (list, tuple)) and len(pt) == 2
@@ -169,7 +169,7 @@ def _clean_drawings(raw, *, strict=False, route_colors=False):
                 color = stroke.get("color")
                 valid_hex = isinstance(color, str) and ROUTE_COLOR.fullmatch(color)
                 if route_colors and not valid_hex:
-                    raise ValueError("路线颜色无效")
+                    raise ValueError("ルートの色が無効です")
                 if not valid_hex or (strict and not route_colors and color not in DRAW_COLORS):
                     color = DRAW_COLORS[0]
                 clean = {"id": stroke["id"][:STROKE_ID_LIMIT], "color": color, "points": points}
@@ -177,7 +177,7 @@ def _clean_drawings(raw, *, strict=False, route_colors=False):
                     clean["label"] = label
                 kept.append(clean)
             else:
-                logging.warning("忽略区域 %s 的无效路线", region)
+                logging.warning("エリア %s の無効なルートを無視しました", region)
         result[region] = kept
     return result
 
@@ -190,7 +190,7 @@ def validate_route(raw):
     if (not isinstance(raw, dict) or raw.get("app") != ROUTE_APP or raw.get("kind") != ROUTE_KIND
             or type(raw.get("version")) is not int or raw["version"] not in (1, ROUTE_VERSION)
             or not isinstance(raw.get("region"), str)):
-        raise ValueError("路线文件的格式或版本不支持")
+        raise ValueError("ルートファイルの形式またはバージョンに対応していません")
     region = raw["region"]
     strokes = _clean_drawings({region: raw.get("strokes")}, strict=True,
                               route_colors=raw["version"] == ROUTE_VERSION)[region]
@@ -204,10 +204,10 @@ def validate_route(raw):
         if source != "":
             if (not isinstance(source, str) or len(source) > ROUTE_SOURCE_LIMIT or SURROGATE.search(source)
                     or any(ch.isspace() or ord(ch) < 32 for ch in source) or "\\" in source):
-                raise ValueError("路线来源须为 HTTPS 链接")
+                raise ValueError("ルートの出典は HTTPS リンクである必要があります")
             url = urlsplit(source)
             if url.scheme != "https" or not url.hostname or url.username is not None:
-                raise ValueError("路线来源须为 HTTPS 链接")
+                raise ValueError("ルートの出典は HTTPS リンクである必要があります")
             route["source"] = source
     return route
 
@@ -216,7 +216,7 @@ def _read_route_bytes(path, limit):
     with Path(path).open("rb") as file:
         content = file.read(limit + 1)
     if len(content) > limit:
-        raise ValueError("路线文件超过大小上限")
+        raise ValueError("ルートファイルがサイズ上限を超えています")
     return content
 
 
@@ -225,7 +225,7 @@ def _read_route_json(path):
     try:
         return json.loads(content.decode("utf-8-sig"))
     except (ValueError, RecursionError) as error:
-        raise ValueError("文件不是有效的 UTF-8 JSON") from error
+        raise ValueError("ファイルが有効な UTF-8 の JSON ではありません") from error
 
 
 def read_route_file(path):
@@ -253,7 +253,7 @@ def write_route_file(path, region, strokes, **metadata):
     route.setdefault("author", "")
     content = _route_json(route)
     if len(content) > ROUTE_FILE_LIMIT:
-        raise ValueError("路线文件超过 2 MB")
+        raise ValueError("ルートファイルが 2 MB を超えています")
     Path(path).write_bytes(content)
 
 
@@ -264,9 +264,9 @@ def load_route_presets(asset_root=None):
         try:
             route = validate_route(_read_route_json(path))
             if route["version"] != ROUTE_VERSION or not route.get("name") or not route.get("author"):
-                raise ValueError("预设路线需要 v2 格式、名称和作者")
+                raise ValueError("プリセットルートには v2 形式・名前・作者が必要です")
         except (OSError, ValueError) as error:
-            logging.warning("跳过预设路线 %s：%s", path.name, error)
+            logging.warning("プリセットルート %s をスキップしました：%s", path.name, error)
             continue
         presets[path.name[:-len(ROUTE_EXTENSION)]] = route
     return presets
@@ -340,7 +340,7 @@ def encode_share_code(region, strokes, **metadata):
         code = SHARE_PREFIX + base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
         if len(code) <= SHARE_LIMIT:
             return code
-    raise ValueError("路线太长，请用导出文件分享")
+    raise ValueError("ルートが長すぎます。エクスポートしたファイルで共有してください")
 
 
 def decode_share_code(text):
@@ -380,7 +380,7 @@ def decode_share_code(text):
         valid = validate_route(route)
         return {valid["region"]: valid["strokes"]}
     except (ValueError, binascii.Error, zlib.error, RecursionError) as error:
-        raise ValueError("无效的路线分享码") from error
+        raise ValueError("無効なルート共有コードです") from error
 
 
 def merge_route_strokes(current, incoming):
@@ -524,12 +524,12 @@ def save_route_snapshot(data, region, name, strokes):
     """把本图当前路线另存为一条命名路线；返回新条目。超过上限抛 ValueError。"""
     name = clean_saved_name(name)
     if not name:
-        raise ValueError("名称不能为空")
+        raise ValueError("名前を入力してください")
     if not strokes:
-        raise ValueError("本图没有可保存的路线")
+        raise ValueError("このマップに保存できるルートがありません")
     saved = data["saved_routes"].setdefault(region, [])
     if len(saved) >= SAVED_ROUTE_LIMIT:
-        raise ValueError(f"本图已保存 {SAVED_ROUTE_LIMIT} 条路线，请先删除一些")
+        raise ValueError(f"このマップには保存済みルートが {SAVED_ROUTE_LIMIT} 本あります。先にいくつか削除してください")
     entry = {"id": uuid.uuid4().hex, "name": name, "region": region,
              "created": datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M"),
              "strokes": [dict(stroke, points=[list(pt) for pt in stroke["points"]]) for stroke in strokes]}
@@ -576,7 +576,7 @@ MARKER_NAME_LIMIT = 60
 
 def _marker_payload(region, markers, rounded=False):
     if region not in REGIONS:
-        raise ValueError("地图无效")
+        raise ValueError("マップが無効です")
     items = []
     for marker in markers:
         x, y = marker["x"], marker["y"]
@@ -589,28 +589,28 @@ def validate_markers(raw):
     """校验标记分享数据，返回 (区域, [{"name", "x", "y"}])。"""
     if (not isinstance(raw, dict) or raw.get("kind") != MARKER_KIND or raw.get("version") != 1
             or raw.get("region") not in REGIONS or not isinstance(raw.get("markers"), list)):
-        raise ValueError("标记文件的格式或版本不支持")
+        raise ValueError("マーカーファイルの形式またはバージョンに対応していません")
     if len(raw["markers"]) > MARKER_IMPORT_LIMIT:
-        raise ValueError(f"标记超过 {MARKER_IMPORT_LIMIT} 个")
+        raise ValueError(f"マーカーが {MARKER_IMPORT_LIMIT} 個を超えています")
     markers = []
     for item in raw["markers"]:
         if not isinstance(item, dict):
-            raise ValueError("标记格式不正确")
+            raise ValueError("マーカーの形式が正しくありません")
         name = " ".join(_route_text(item.get("name"), MARKER_NAME_LIMIT * 2).split())[:MARKER_NAME_LIMIT]
         x, y = item.get("x"), item.get("y")
         if not name or not _number(x) or not _number(y) or not (0 <= x <= SIZE and 0 <= y <= SIZE):
-            raise ValueError("标记名称或坐标无效")
+            raise ValueError("マーカーの名前または座標が無効です")
         markers.append({"name": name, "x": float(x), "y": float(y)})
     return raw["region"], markers
 
 
 def encode_marker_code(region, markers):
     if not markers:
-        raise ValueError("本图没有自定义标记")
+        raise ValueError("このマップにカスタムマーカーがありません")
     content = _route_json(_marker_payload(region, markers, rounded=True))
     code = MARKER_PREFIX + base64.urlsafe_b64encode(zlib.compress(content, level=9)).decode("ascii").rstrip("=")
     if len(code) > MARKER_SHARE_LIMIT:
-        raise ValueError("标记太多，分享码放不下，请用「导出标记」分享文件")
+        raise ValueError("マーカーが多すぎて共有コードに収まりません。「マーカーをエクスポート」でファイルを共有してください")
     return code
 
 
@@ -629,12 +629,12 @@ def decode_marker_code(text):
             raise ValueError
         return validate_markers(json.loads(content.decode("utf-8")))
     except (ValueError, binascii.Error, zlib.error, RecursionError, UnicodeDecodeError) as error:
-        raise ValueError("无效的标记分享码") from error
+        raise ValueError("無効なマーカー共有コードです") from error
 
 
 def write_marker_file(path, region, markers):
     if not markers:
-        raise ValueError("本图没有自定义标记")
+        raise ValueError("このマップにカスタムマーカーがありません")
     Path(path).write_bytes(_route_json(_marker_payload(region, markers)))
 
 
@@ -645,7 +645,7 @@ def read_marker_file(path):
     try:
         raw = json.loads(content.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
-        raise ValueError("标记文件不是有效的 JSON") from error
+        raise ValueError("マーカーファイルが有効な JSON ではありません") from error
     return validate_markers(raw)
 
 
@@ -779,7 +779,7 @@ def _read_json(path):
 def _read_profile(path):
     raw = _read_json(path)
     if not isinstance(raw, dict):
-        raise ValueError("存档格式不正确")
+        raise ValueError("セーブデータの形式が正しくありません")
     return raw
 
 
@@ -843,35 +843,35 @@ class UserStore:
                 return
         except OSError as error:
             self.primary_unread = True
-            logging.warning("无法读取存档：%s", error)
+            logging.warning("セーブデータを読み込めません：%s", error)
         except (ValueError, RecursionError) as error:
-            logging.warning("用户数据读取失败：%s", error)
+            logging.warning("ユーザーデータの読み込みに失敗：%s", error)
             broken = self.path.with_name(f"{self.path.name}.broken-{_stamp()}")
             try:
                 os.replace(self.path, broken)
             except OSError:
                 broken = self.path
-        detail = f"（坏文件：{broken.name}）" if broken else ""
+        detail = f"（破損ファイル：{broken.name}）" if broken else ""
         try:
             self._load_data(_read_profile(self.backup))
         except (OSError, ValueError, RecursionError):
-            self.notice = f"没有可用备份，已重新开始{detail}"
+            self.notice = f"利用できるバックアップがないため、新しく開始しました{detail}"
         else:
-            self.notice = f"存档已从备份恢复{detail} {self.notice}".rstrip()
+            self.notice = f"セーブデータをバックアップから復元しました{detail} {self.notice}".rstrip()
             if not self.primary_unread:
                 try:
                     self._write_primary()
                 except (OSError, ValueError):
-                    logging.exception("恢复的存档写入失败")
-                    self.notice += "，写回失败"
+                    logging.exception("復元したセーブデータの書き込みに失敗しました")
+                    self.notice += "（書き戻しに失敗）"
         if self.primary_unread:
-            self.notice = "无法读取原存档，已暂停保存。请解除文件占用后重启软件。"
+            self.notice = "元のセーブデータを読み込めないため、保存を停止しました。ファイルの使用を解除してからソフトを再起動してください。"
         logging.warning(self.notice)
 
     def _load_data(self, raw):
         self.data = sanitize(raw)
         if any(len(strokes) > MAX_STROKES for strokes in self.data["drawings"].values()):
-            self.notice = f"部分地图的旧路线超过 {MAX_STROKES} 条，删除部分路线后可继续添加"
+            self.notice = f"一部のマップで旧ルートが {MAX_STROKES} 本を超えています。いくつか削除すると追加できるようになります"
 
     def explore_grid(self, region):
         if region not in self.explored:
@@ -985,7 +985,7 @@ class UserStore:
     def export_to(self, path):
         path = Path(path)
         if path.resolve() == self.path.resolve():
-            raise ValueError("不能将进度导出到当前存档文件")
+            raise ValueError("現在のセーブデータファイルには進捗をエクスポートできません")
         from .sweep import sweep_day_key
         self.ensure_explore_day(sweep_day_key())
         payload = {"kind": EXPORT_KIND, "version": 1, "exported": beijing_now(),
@@ -1002,7 +1002,7 @@ class UserStore:
         try:
             raw = _read_json(path)
         except RecursionError as error:  # 层层嵌套的坏文件
-            raise ValueError("进度文件格式不正确") from error
+            raise ValueError("進捗ファイルの形式が正しくありません") from error
         return self.import_data(raw, current_sweep=current_sweep)
 
     def has_progress(self):
@@ -1012,12 +1012,12 @@ class UserStore:
 
     def import_data(self, raw, *, adopt_settings=False, current_sweep=None, migration_root=None):
         if not isinstance(raw, dict) or raw.get("kind") not in (EXPORT_KIND, None):
-            raise ValueError("不是本软件导出的进度文件")
+            raise ValueError("このソフトでエクスポートした進捗ファイルではありません")
         self._check_writable()
         try:
             incoming = sanitize(raw)
         except RecursionError as error:
-            raise ValueError("进度文件格式不正确") from error
+            raise ValueError("進捗ファイルの形式が正しくありません") from error
         before = dict(self.data, explored=self.snapshot_explored())
         if current_sweep is not None:
             before["sweep"] = _safe_text(current_sweep)

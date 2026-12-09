@@ -134,7 +134,7 @@ class DurableProfileTests(unittest.TestCase):
                 self.assertFalse(window.flush_store())
                 window.root.after.assert_called_with(delay, window.flush_store)
                 self.assertIsNotNone(grid.save_due)
-            window.status.set.assert_called_with("保存失败，稍后自动重试")
+            window.status.set.assert_called_with("保存に失敗しました。しばらくして自動で再試行します")
             window.lan = window.lan_start = None
             window.region = window.choice = REGION
             window.zoom = 1
@@ -148,7 +148,7 @@ class DurableProfileTests(unittest.TestCase):
                 window.worker.stop.set.assert_not_called()
                 window.close()
                 window.root.destroy.assert_called_once()
-                self.assertIn("仍然退出？", confirm.call_args.args[1])
+                self.assertIn("それでも終了しますか？", confirm.call_args.args[1])
         self.assertTrue(window.flush_store())
         self.assertEqual(window.save_failures, 0)
         self.assertTrue(UserStore(self.store.path).explore_grid(REGION).cells.any())
@@ -179,7 +179,7 @@ class DurableProfileTests(unittest.TestCase):
                 self.assertFalse(loaded.primary_unread)
             else:
                 self.assertEqual(loaded.done(REGION), {"备份"})
-                self.assertIn("已暂停保存", loaded.notice)
+                self.assertIn("保存を停止しました", loaded.notice)
                 with self.assertRaises(PermissionError):
                     loaded.save()
                 with self.assertRaises(PermissionError):
@@ -251,11 +251,11 @@ class DurableProfileTests(unittest.TestCase):
         self.store.path.write_text(json.dumps({"drawings": {REGION: incoming}}), encoding="utf-8")
         loaded = UserStore(self.store.path)
         self.assertEqual(len(loaded.data["drawings"][REGION]), MAX_STROKES + 1)
-        self.assertIn("旧路线超过", loaded.notice)
+        self.assertIn("旧ルートが ", loaded.notice)
         window.drawing_undo.append(("delete", REGION, stroke("deleted"), 0))
         window.undo_drawing()
         self.assertEqual(len(window.drawings()), MAX_STROKES)
-        window.status.set.assert_called_with("路线已达上限，1 条路线未恢复")
+        window.status.set.assert_called_with("ルートが上限に達したため、1 本のルートを復元できませんでした")
 
     def test_10_coverage_clear_undo_is_independent_per_region_and_day(self):
         now = datetime(2026, 12, 3, 8)

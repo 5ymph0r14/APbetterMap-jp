@@ -108,7 +108,7 @@ class KiboCatchTests(unittest.TestCase):
             engine.initialize()
         self.assertTrue(engine.unavailable)
         self.assertEqual(len(log.output), 1)
-        self.assertIn("已停用自动抓捕识别", log.output[0])
+        self.assertIn("捕獲の自動認識と探索済み自動化を停止しました", log.output[0])
 
     def test_detects_normal_variant_star_and_rainbow_talent(self):
         def fake_ocr(tl_text, bot_text="一键放生 选择小屋"):

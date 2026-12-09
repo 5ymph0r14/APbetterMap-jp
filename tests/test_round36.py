@@ -68,7 +68,7 @@ class Round36Tests(unittest.TestCase):
                 capture = Mock(window_snapshot=(1, None, None), client_key=None, circle=None,
                                circle_source="default", is_foreground=False)
                 capture.grab.return_value = minimap(synthetic_icon()), None
-                tracker = Mock(visible=visible, matchable=False, step=Mock(return_value=(None, "跟踪中", None)))
+                tracker = Mock(visible=visible, matchable=False, step=Mock(return_value=(None, "追跡中", None)))
                 with (patch.object(app, "perf_counter", side_effect=[0] * 3 + [.1] * 3 + [.25] * 3),
                       patch.object(app, "SweepSampler"),
                       patch.object(app, "Tracker", return_value=tracker),

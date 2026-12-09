@@ -23,7 +23,7 @@ from bsm.theme import C, set_palette
 
 CACHE = mapdata.ROOT / "maps" / "cache"
 REGION = "fls"
-POINT = Point("smoke", "测试传送点", "传送", 3386, 5590)
+POINT = Point("smoke", "测试传送点", "ワープ", 3386, 5590)
 FIX = Fix(REGION, POINT.x, POINT.y, 1.7, .8, .2)
 
 
@@ -108,7 +108,7 @@ class UISmokeTests(unittest.TestCase):
                            for row in child.winfo_children() for widget in row.winfo_children()))
         message = next(widget for row in card.winfo_children()
                        for widget in row.winfo_children() if isinstance(widget, tk.Text))
-        for text in ("更新内容", "可能仍存在的问题", "待实机验证", "697437136"):
+        for text in ("更新内容", "残っている可能性のある問題", "実機での検証待ち", "697437136"):
             self.assertIn(text, message.get("1.0", "end"))
         actions = next(row for row in card.winfo_children()
                        if any(isinstance(widget, ui.ttk.Checkbutton) for widget in row.winfo_children()))
@@ -120,7 +120,7 @@ class UISmokeTests(unittest.TestCase):
         self.assertTrue(scroll.bind("<MouseWheel>"))
         self.assertTrue(message.bind("<MouseWheel>"))
         checkbox, close, tour = actions.winfo_children()
-        self.assertEqual(tour.label, "新手提示")
+        self.assertEqual(tour.label, "ガイド")
         checkbox.invoke()
         close.command()
         self.assertFalse(card.winfo_exists())
@@ -179,7 +179,7 @@ class UISmokeTests(unittest.TestCase):
         window = self.win
         window.set_region(REGION)
         window.show_tab("sweep")
-        controls = ("扫图", "已扫覆盖", "清空今日", "刷新区")
+        controls = ("巡回", "巡回済み表示", "今日の記録を消去", "キボ出現範囲")
         self.assertTrue(all(self.pills(window.sweep_tab, label) for label in controls))
         self.assertFalse(any(self.pills(window.layers, label) for label in
                              (*controls, "暂停扫图", "扫描半径", "清空本图扫图记录")))
@@ -197,12 +197,12 @@ class UISmokeTests(unittest.TestCase):
         self.assertIsNone(window.explore_view(REGION)[1])
         self.assertIsNone(window.overlay.coverage(REGION)[1])
         window.toggle_sweep_visibility()
-        self.assertIn("北京时间 04:00 重置", window.sweep_info.cget("text"))
+        self.assertIn("毎日 5:00（日本時間）にリセット", window.sweep_info.cget("text"))
         with patch.object(ui.messagebox, "askyesno", return_value=False):
-            self.click(window.sweep_tab, "清空今日")
+            self.click(window.sweep_tab, "今日の記録を消去")
         self.assertTrue(window.sweep.grid(REGION).cells.any())
         with patch.object(ui.messagebox, "askyesno", return_value=True):
-            self.click(window.sweep_tab, "清空今日")
+            self.click(window.sweep_tab, "今日の記録を消去")
         self.assertFalse(window.sweep.grid(REGION).cells.any())
         self.press(window.sweep_undo_clear)
         self.assertTrue(window.sweep.grid(REGION).cells.any())
@@ -307,7 +307,7 @@ class UISmokeTests(unittest.TestCase):
 
     def locate(self):
         self.select(self.win.region_picker, REGION)
-        self.emit(("frame", (self.win.generation, FIX, "已定位", 4, 5, 90)))
+        self.emit(("frame", (self.win.generation, FIX, "測定済み", 4, 5, 90)))
         self.assertEqual(self.win.fix, FIX)
 
     def test_auto_done_event_and_layer_toggle(self):
@@ -320,7 +320,7 @@ class UISmokeTests(unittest.TestCase):
         self.emit(("pois", {REGION: POIIndex([chest, book, astraxiom, letter])}))
         self.emit(("auto_done", (window.generation, FIX, "chest", perf_counter())))
         self.assertEqual(window.done, {chest.id})
-        self.assertEqual(window.done_feedback.get(), "✓ 自动标记：测试宝箱（0 米）")
+        self.assertEqual(window.done_feedback.get(), "✓ 探索済み自動化：测试宝箱（0 m）")
         window.undo_last()
         self.assertEqual(window.done, set())
         self.emit(("auto_done", (window.generation, FIX, "reading", perf_counter())))
@@ -356,7 +356,7 @@ class UISmokeTests(unittest.TestCase):
         self.assertEqual(w.sidebar.winfo_manager(), "pack")
         w.follow = False
         w.update_follow()
-        self.assertEqual(w.follow_button.label, "⌖ 回到角色")
+        self.assertEqual(w.follow_button.label, "⌖ キャラクターに戻る")
         self.press(w.follow_button)
         self.assertTrue(w.follow)
         zoom = w.view_zoom()
@@ -380,7 +380,7 @@ class UISmokeTests(unittest.TestCase):
         self.press(w.overlay_edit)
         self.assertFalse(w.overlay.editing)
         cfg["x"] = .6
-        self.click(card, "恢复默认位置")
+        self.click(card, "既定の位置に戻す")
         self.assertNotEqual(cfg["x"], .6)
         before_zoom, before_opacity = cfg["zoom"], cfg["opacity"]
         self.click(card, "−")
@@ -414,7 +414,7 @@ class UISmokeTests(unittest.TestCase):
         for key in ("K", "X"):
             self.press(done_second)
             self.key(key.lower(), ord(key), 0x20004)
-            self.assertEqual(w.done_key_notice.get(), "快捷键被占用")
+            self.assertEqual(w.done_key_notice.get(), "ショートカットキーが他で使用されています")
             self.assertEqual(done_first.label, done_second.label)
         self.press(w.theme_button)
         self.assertEqual(C.name, "light")
@@ -429,7 +429,7 @@ class UISmokeTests(unittest.TestCase):
         self.key("Escape")
         self.press(done_first)
         self.key("Escape")
-        self.click(card, "关闭")
+        self.click(card, "閉じる")
         self.assertFalse(card.winfo_manager())
         self.click(top, "⌨")
         self.click(quick, "✕")
@@ -470,7 +470,7 @@ class UISmokeTests(unittest.TestCase):
         self.assertTrue(w.dirty_layers)
         self.assertEqual(visible(1), [ore])
         self.assertEqual(visible(.2), [ore])  # 搜索筛选缩小时仍显示
-        self.assertEqual(w.search_count.cget("text"), "共 1 项")
+        self.assertEqual(w.search_count.cget("text"), "全 1 件")
         self.press(w.search_map_filter)
         self.assertEqual(visible(1), [POINT])
         self.press(w.search_map_filter)
@@ -537,7 +537,7 @@ class UISmokeTests(unittest.TestCase):
 
         self.select(w.tab_bar, "markers")
         self.press(w.add_marker_button)
-        self.click(w.editor, "取消")
+        self.click(w.editor, "キャンセル")
         self.assertIsNone(w.editing)
         self.press(w.add_marker_button)
         w.marker_name.set("测试标记")
@@ -572,7 +572,7 @@ class UISmokeTests(unittest.TestCase):
         self.assertEqual(w.pen_color, color)
         stroke()
         self.assertEqual(len(w.drawings()), 1)
-        self.click(w.draw_palette, "↶ 撤销")
+        self.click(w.draw_palette, "↶ 元に戻す")
         self.assertFalse(w.drawings())
         stroke()
         w.draw_drawings(lambda x, y: ui.screen_point(x, y, w.center, w.view_zoom(),
@@ -592,13 +592,13 @@ class UISmokeTests(unittest.TestCase):
             self.press(w.theme_button)
             self.assertEqual(white.itemcget("fixed-color", "fill"), white_color)
             self.assertEqual(c.itemcget(line, "fill"), white_color)
-        self.click(w.draw_palette, "清空本图")
+        self.click(w.draw_palette, "このマップを消去")
         self.assertFalse(w.drawings())
         with patch.object(ui, "MAX_STROKES", 0):
             stroke()
         self.assertEqual(w.status.get(), ROUTE_LIMIT_NOTICE)
         self.assertFalse(w.drawings())
-        self.click(w.draw_palette, "完成")
+        self.click(w.draw_palette, "完了")
         self.assertIsNone(w.draw_mode)
         item = c.create_rectangle(2, 35, 25, 65, fill=C.ACCENT)
         w.pin_items[item] = POINT
@@ -620,12 +620,12 @@ class UISmokeTests(unittest.TestCase):
         self.click(top, "💾")
         card = w.quick_cards["save"]
         with patch.object(filedialog, "asksaveasfilename", return_value=str(export)):
-            self.click(card, "⇩ 导出进度")
+            self.click(card, "⇩ 進捗をエクスポート")
         self.assertTrue(export.is_file())
         self.click(top, "💾")
         with patch.object(filedialog, "askopenfilename", return_value=str(export)):
-            self.click(card, "⇧ 导入进度文件")
-        self.assertIn("已导入进度", w.status.get())
+            self.click(card, "⇧ 進捗ファイルをインポート")
+        self.assertIn("進捗をインポートしました", w.status.get())
         self.click(top, "💾")
         self.click(card, "✕")
         self.assertFalse(card.winfo_manager())
@@ -638,9 +638,9 @@ class UISmokeTests(unittest.TestCase):
         previous.data["sweep"]["mount_radius"] = 140
         previous.set_done(REGION, "old-point", True)
         previous.save()
-        for action in ("不用了", "导入"):
+        for action in ("今はしない", "インポート"):
             self.click(top, "💾")
-            self.click(card, "从旧版本导入")
+            self.click(card, "旧バージョンからインポート")
             self.emit()
             self.assertIsNotNone(w.migration_card)
             self.assertEqual(w.migration_card.winfo_manager(), "place")
@@ -651,9 +651,9 @@ class UISmokeTests(unittest.TestCase):
             self.assertIsNone(w.migration_card)
             self.assertTrue(config.load()["migration_handled"])
         self.assertIn("old-point", w.store.done(REGION))
-        self.assertEqual(w.sweep_radii["mount_radius"].cget("text"), "骑乘 140米")
+        self.assertEqual(w.sweep_radii["mount_radius"].cget("text"), "騎乗 140m")
         self.assertEqual(C.name, "light")
-        self.emit(("loading", "正在准备地图"))
+        self.emit(("loading", "マップを準備中"))
         self.assertEqual(w.loading_card.winfo_manager(), "place")
         self.assertFalse(w.loading_retry.winfo_manager())
         self.emit(("loading", "地图文件读取失败：测试"))
@@ -687,10 +687,10 @@ class UISmokeTests(unittest.TestCase):
         for _ in range(2):
             self.press(w.theme_button)
             self.assertEqual(qr.winfo_rgb(qr.cget("bg")), (65535,) * 3)
-        self.click(w.lan_card, "关闭")
+        self.click(w.lan_card, "閉じる")
         self.press(w.lan_link_button)
         with patch.object(w.root, "clipboard_clear"), patch.object(w.root, "clipboard_append") as clipboard:
-            self.click(w.lan_card, "复制链接")
+            self.click(w.lan_card, "リンクをコピー")
         clipboard.assert_called_once_with(server.urls()[0])
         server.actions.put((REGION, POINT.id, True))
         self.emit()
@@ -706,12 +706,12 @@ class UISmokeTests(unittest.TestCase):
         ui.webbrowser.open.assert_called_once_with(ui.ASSETS_README)
         self.press(w.assets_download)
         self.assertTrue(self.worker.asset_started)
-        self.emit(("assets_progress", (1, 2, "点位")))
+        self.emit(("assets_progress", (1, 2, "ポイント")))
         self.assertIn("1/2", w.assets_note.cget("text"))
         self.press(w.assets_cancel)
         self.assertTrue(self.worker.asset_stop.is_set())
-        self.emit(("assets_error", "已取消下载"))
-        self.assertEqual(w.assets_download.label, "重试")
+        self.emit(("assets_error", "ダウンロードをキャンセルしました"))
+        self.assertEqual(w.assets_download.label, "再試行")
         self.press(w.assets_download)
         self.assertTrue(w.assets_busy)
 
@@ -725,7 +725,7 @@ class UISmokeTests(unittest.TestCase):
              patch.multiple(ov, create=True, hwnd=99, window=Mock(), position=Mock(return_value=True),
                             set_affinity=Mock(return_value=True), apply_opacity=Mock()):
             self.emit(("roi", snapshot), ("maps", {}), ("assets_ready", None),
-                      ("frame", (w.generation, FIX, "已定位", 4, 5, 90)))
+                      ("frame", (w.generation, FIX, "測定済み", 4, 5, 90)))
             client.assert_called_with(42)
             draw.assert_called()
             self.assertEqual(w.overlay_snapshot, snapshot)
@@ -734,7 +734,7 @@ class UISmokeTests(unittest.TestCase):
         self.assertGreater(w.overlay_revision, 0)
         self.assertFalse(w.assets_busy)
         self.assertFalse(w.assets_card.winfo_manager())
-        self.assertEqual(w.assets_download.label, "下载素材")
+        self.assertEqual(w.assets_download.label, "素材をダウンロード")
         server.refresh_tiles.assert_called()
         server.refresh_icons.assert_called()
         self.press(w.lan_button)

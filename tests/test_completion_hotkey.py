@@ -81,15 +81,15 @@ class CompletionHotkeyTests(unittest.TestCase):
                                  overlay=SimpleNamespace(settings={"hotkey": "Ctrl+Alt+M",
                                                                    "done_hotkey": "Ctrl+Alt+D"}))
         MapWindow.apply_hotkey_combo(window, "done_hotkey", None)
-        notice.set.assert_called_with("请使用 Ctrl 或 Alt 搭配字母、数字或 F1–F12")
+        notice.set.assert_called_with("Ctrl または Alt と、英字・数字・F1–F12 を組み合わせてください")
         MapWindow.apply_hotkey_combo(window, "done_hotkey", "Ctrl+Alt+M")
-        notice.set.assert_called_with("快捷键被占用")
+        notice.set.assert_called_with("ショートカットキーが他で使用されています")
         binding.start.assert_not_called()
         binding.start.return_value = False
         MapWindow.apply_hotkey_combo(window, "done_hotkey", "Alt+Shift+F10")
         binding.start.assert_called_once_with("Alt+Shift+F10")
         button.update_label.assert_not_called()
-        notice.set.assert_called_with("快捷键被占用")
+        notice.set.assert_called_with("ショートカットキーが他で使用されています")
         self.assertEqual(window.overlay.settings["done_hotkey"], "Ctrl+Alt+D")
         window.overlay_changed.assert_not_called()
         binding.start.return_value = True

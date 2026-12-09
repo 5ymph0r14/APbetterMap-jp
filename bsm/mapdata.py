@@ -19,7 +19,7 @@ ROOT = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parents[1])
 # 只读资源目录（图标等）：打包后在 PyInstaller 的解包目录里。
 RESOURCES = Path(getattr(sys, "_MEIPASS", ROOT))
-REGIONS = {"xysg": "新芽山谷", "fls": "弗利斯城邦", "xll": "夏露露村"}
+REGIONS = {"xysg": "芽吹の谷", "fls": "都市国家フリス", "xll": "シャルル村"}
 SIZE = 8192
 # 这些区域的底图来自 B站 Wiki 瓦片（z7，8192² 画布）。
 TILE_REGIONS = ("xysg", "fls")
@@ -45,7 +45,7 @@ def read_tile(path):
 def _read_tile(path):
     image = read_image(path)
     if image is None or image.shape != (256, 256, 3) or image.dtype != np.uint8:
-        raise OSError(f"无法解码地图瓦片或尺寸不符：{path}")
+        raise OSError(f"マップタイルをデコードできないか、サイズが一致しません：{path}")
     return image
 
 
@@ -111,7 +111,7 @@ def ensure_native_tiles(root=ROOT / "maps", regions=None):
         image = read_image(source, cv2.IMREAD_UNCHANGED)
         if (image is None or image.shape[:2] != (size, size) or image.dtype != np.uint8
                 or (image.ndim != 2 and image.shape[2] not in (3, 4))):
-            raise OSError(f"无法解码原始地图或尺寸不符：{source}")
+            raise OSError(f"元のマップ画像をデコードできないか、サイズが一致しません：{source}")
         if image.ndim == 2:
             image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
         if image.ndim == 3 and image.shape[2] == 4:  # 透明处铺深色底
@@ -166,16 +166,16 @@ def build_maps(root=ROOT / "maps", status=None, regions=None):
         if (not failures and (current == signature or current is LOCKED)
                 and all(p.is_file() for d in LEVELS for p in cache_paths(cache, region, d))):
             if current is LOCKED:
-                logging.warning("地图缓存标记暂时读不了，先用现有缓存：%s", region)
+                logging.warning("マップキャッシュの目印を一時的に読み込めないため、既存のキャッシュを使用します：%s", region)
             _drop_full_resolution(cache, region)
             available.append(region)
             continue
         if status:
-            status("正在生成地图缓存")
+            status("マップキャッシュを生成中")
         try:
             cache.mkdir(parents=True, exist_ok=True)
         except OSError as error:
-            raise OSError(f"无法创建地图缓存目录 {cache}（{error}）") from error
+            raise OSError(f"マップキャッシュのフォルダーを作成できません {cache}（{error}）") from error
         stamp.unlink(missing_ok=True)
         canvas = np.zeros((SIZE, SIZE, 3), np.uint8)
         coverage = np.zeros((SIZE, SIZE), np.uint8)
@@ -191,14 +191,14 @@ def build_maps(root=ROOT / "maps", status=None, regions=None):
                     canvas[top:top+256, left:left+256] = tile
                     coverage[top:top+256, left:left+256] = 255
         if not cv2.countNonZero(coverage):
-            raise OSError(f"{REGIONS.get(region, region)}的 {len(tiles)} 张瓦片均无法解码（{root / 'tiles' / region}）")
+            raise OSError(f"{REGIONS.get(region, region)}の {len(tiles)} 枚のタイルをすべてデコードできません（{root / 'tiles' / region}）")
         for factor in LEVELS:
             for array, path in zip((canvas, coverage), cache_paths(cache, region, factor)):
                 level = cv2.resize(array, (SIZE // factor, SIZE // factor), interpolation=cv2.INTER_AREA)
                 try:
                     imwrite_any(path, level, [cv2.IMWRITE_PNG_COMPRESSION, 1])
                 except OSError as error:
-                    raise OSError(f"无法写入地图缓存 {path}（{error}）") from error
+                    raise OSError(f"マップキャッシュに書き込めません {path}（{error}）") from error
         del canvas, coverage, array, level
         _drop_full_resolution(cache, region)
         if complete:
@@ -238,11 +238,11 @@ class MapData:
             size = SIZE // factor
             bgr = read_image(image, cv2.IMREAD_UNCHANGED)
             if bgr is None or bgr.shape != (size, size, 3) or bgr.dtype != np.uint8:
-                raise OSError(f"无法解码地图缓存：{image}")
+                raise OSError(f"マップキャッシュをデコードできません：{image}")
             coverage = read_image(mask, cv2.IMREAD_UNCHANGED)
             if (coverage is None or coverage.shape != (size, size)
                     or coverage.dtype != np.uint8):
-                raise OSError(f"无法解码地图遮罩缓存：{mask}")
+                raise OSError(f"マップマスクのキャッシュをデコードできません：{mask}")
             self.display[factor] = bgr
             x, y, w, h = cv2.boundingRect(coverage)
             self.levels[factor] = (bgr[y:y+h, x:x+w], coverage[y:y+h, x:x+w], x, y)

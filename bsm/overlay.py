@@ -19,7 +19,7 @@ from .theme import C
 
 TRANSPARENT, TOPMOST, TOOLWINDOW, LAYERED, NOACTIVATE = 0x20, 0x8, 0x80, 0x80000, 0x08000000
 NO_ACTIVATE_POS = 0x0010 | 0x0200  # SWP_NOACTIVATE | SWP_NOOWNERZORDER
-WARNING = "悬浮窗挡住了游戏小地图，请挪开或开启「对截屏隐身」"
+WARNING = "オーバーレイがゲームのミニマップに重なっています。移動するか「キャプチャから隠す」をオンにしてください"
 
 
 def draw_lines(image, strokes, center, zoom, width, height):
@@ -92,10 +92,10 @@ def intersects_roi(rect, roi, margin=12):
             and y < top+rh+margin and top-margin < y+height)
 
 
-STATUS_TEXT_LIMIT = 8
+STATUS_TEXT_LIMIT = 11
 
 
-STATUS_SEPARATORS = re.compile(r"\s*[·，,；;：:（(]\s*")
+STATUS_SEPARATORS = re.compile(r"\s*[·，、。,；;：:（(]\s*")
 
 
 def short_tracker_status(text):
@@ -118,7 +118,7 @@ class OverlayWindow:
         self.catches = lambda region: ()
         self.region_layers = lambda: (False, False, False)
         self.pin_style = lambda: LEGACY_PIN_STYLE
-        self.tracker_status = "等待地图"
+        self.tracker_status = "マップを待機中"
         self.hwnd = self.window = self.rect = self.client = self.drag = None
         self.failed = False
         self.overlap = self.affinity_error = False
@@ -137,24 +137,24 @@ class OverlayWindow:
         window = self.window = tk.Toplevel(self.master, takefocus=False)
         window.withdraw()
         window.overrideredirect(True)
-        window.title("APbetterMap · 悬浮小地图")
+        window.title("APbetterMap · オーバーレイミニマップ")
         window.wm_attributes("-toolwindow", True, "-topmost", True, "-alpha", .85)
         canvas = self.canvas = tk.Canvas(window, bg=C.CANVAS, highlightthickness=0, takefocus=False)
         canvas.pack(fill="both", expand=True)
         self.map_item = canvas.create_image(0, 0, anchor="nw")
         self.border = canvas.create_rectangle(0, 0, 0, 0, width=2)
         self.status_bg = canvas.create_rectangle(0, 0, 0, 0, width=0)
-        self.status = canvas.create_text(0, 0, anchor="nw", font=("Microsoft YaHei UI", 9))
+        self.status = canvas.create_text(0, 0, anchor="nw", font=("Yu Gothic UI", 9))
         self.hint_bg = canvas.create_rectangle(0, 0, 0, 0, width=0)
-        self.hint = canvas.create_text(0, 0, anchor="sw", justify="left", font=("Microsoft YaHei UI", 9))
+        self.hint = canvas.create_text(0, 0, anchor="sw", justify="left", font=("Yu Gothic UI", 9))
         self.grip = canvas.create_line(0, 0, 0, 0, width=2)
         self.keys_bg = canvas.create_rectangle(0, 0, 0, 0, width=0)
-        self.keys_font = font.Font(canvas, family="Microsoft YaHei UI", size=8)
+        self.keys_font = font.Font(canvas, family="Yu Gothic UI", size=8)
         self.keys_text = canvas.create_text(0, 0, anchor="sw", font=self.keys_font)
 
         self.toast_bg = canvas.create_rectangle(0, 0, 0, 0, width=0, state="hidden")
         self.toast_text = canvas.create_text(0, 0, justify="center", state="hidden",
-                                             font=("Microsoft YaHei UI", 9))
+                                             font=("Yu Gothic UI", 9))
 
         # Tk_MapWindow creates the native wrapper and leaves it hidden in WithdrawnState.
         version = tk.TkVersion
@@ -167,11 +167,11 @@ class OverlayWindow:
         interp = window.tk.interpaddr()
         token = find(interp, str(window).encode("utf-8"), main_window(interp))
         if not token:
-            raise RuntimeError("无法初始化悬浮窗")
+            raise RuntimeError("オーバーレイを初期化できません")
         prepare(token)
         hwnd = int(window.wm_frame(), 0)
         if hwnd == window.winfo_id() or capture.visible(hwnd):
-            raise RuntimeError("无法创建隐藏的悬浮窗")
+            raise RuntimeError("非表示のオーバーレイを作成できません")
         user = capture.user
         self.get_style = bind(user, "GetWindowLongW", w.LONG, w.HWND, c.c_int)
         self.set_style = bind(user, "SetWindowLongW", w.LONG, w.HWND, c.c_int, w.LONG)
@@ -218,13 +218,13 @@ class OverlayWindow:
         self.mouse_handler = handler
         for hwnd in (self.hwnd, *children):
             if not subclass(hwnd, handler, 1, 0):
-                raise RuntimeError("无法初始化悬浮窗鼠标交互")
+                raise RuntimeError("オーバーレイのマウス操作を初期化できません")
 
     def apply_style(self):
         wanted = overlay_style(self.get_style(self.hwnd, -20), self.editing)
         self.set_style(self.hwnd, -20, wanted)
         if self.get_style(self.hwnd, -20) != wanted:
-            raise RuntimeError("无法设置悬浮窗的窗口样式")
+            raise RuntimeError("オーバーレイのウィンドウスタイルを設定できません")
 
     def apply_opacity(self):
         opacity = self.settings["opacity"]
@@ -336,7 +336,7 @@ class OverlayWindow:
                 self.position(self.hwnd, -1, *rect, NO_ACTIVATE_POS)
                 after = capture.foreground()
                 if before != after and after == self.hwnd:
-                    logging.error("显示悬浮窗时前台窗口发生变化")
+                    logging.error("オーバーレイ表示中に前面のウィンドウが変わりました")
                 if self.affinity and self.affinity_error:
                     self.affinity_error = not self.set_affinity(self.hwnd, 0x11)
                     self.overlap = intersects_roi(rect, roi) and self.affinity_error
@@ -374,7 +374,7 @@ class OverlayWindow:
             try:
                 self.create()
             except (OSError, AttributeError, RuntimeError, tk.TclError):
-                logging.exception("初始化悬浮窗失败")
+                logging.exception("オーバーレイの初期化に失敗しました")
                 self.failed = True
                 if self.window is not None:
                     self.window.destroy()
@@ -387,7 +387,7 @@ class OverlayWindow:
 
     def draw_chrome(self, width, height, stale, reminder):
         region = self.last_fix[0] if self.last_fix and not stale else None
-        label = self.tracker_status if stale else "已定位"
+        label = self.tracker_status if stale else "測定済み"
         key = (width, height, region, label, self.editing, self.overlap, C.name,
                self.settings["hotkey"], reminder)
         if key == self.chrome_key:
@@ -404,7 +404,7 @@ class OverlayWindow:
         canvas.itemconfigure(self.status, text=status, fill=C.TEXT)
         hint = ""
         if self.editing:
-            hint = f"拖动调整 · 滚轮调透明度 · 再按 {self.settings['hotkey']} 或点「锁定」完成"
+            hint = f"ドラッグで調整 · ホイールで透明度 · もう一度 {self.settings['hotkey']} を押すか「固定」で完了"
         if self.overlap:
             hint = "\n".join(filter(None, (hint, WARNING)))
         text, transient = reminder

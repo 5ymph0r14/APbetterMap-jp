@@ -33,7 +33,7 @@ class FakeReply(io.BytesIO):
 def fake_opener(release, archive):
     def opener(request, timeout=None):
         url = getattr(request, "full_url", request)
-        if url == update.LATEST_API:
+        if url in (update.LATEST_API, update.ASSETS_LATEST_API):
             return FakeReply(json.dumps(release).encode("utf-8"))
         if url == "https://example.invalid/assets.zip":
             return FakeReply(archive)

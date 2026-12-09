@@ -38,10 +38,10 @@ class MoveModeTests(unittest.TestCase):
         # 不再先假设成步行：显示「识别中」，等游戏回到前台再更新。
         self.assertTrue(window.mount_pending)
         self.assertTrue(window.worker.mount_reset.is_set())
-        window.move_info.configure.assert_called_with(text="当前：识别中…（切回游戏后自动识别）")
+        window.move_info.configure.assert_called_with(text="現在：認識中…（ゲームに戻ると自動で認識します）")
         window.update_detected_mount(True)
         self.assertFalse(window.mount_pending)
-        window.move_info.configure.assert_called_with(text="当前：骑乘（自动识别）")
+        window.move_info.configure.assert_called_with(text="現在：騎乗（自動認識）")
 
 
 class SamplerResetTests(unittest.TestCase):

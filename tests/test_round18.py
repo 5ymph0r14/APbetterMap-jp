@@ -320,7 +320,7 @@ async function paint() {
                 self.assertIs(key.binding, original)
                 self.assertTrue(original.is_alive())
                 button.update_label.assert_not_called()
-                notice.set.assert_called_with("快捷键被占用")
+                notice.set.assert_called_with("ショートカットキーが他で使用されています")
                 window.overlay_changed.assert_not_called()
                 self.assertEqual(window.overlay.settings["hotkey"], "Ctrl+Alt+M")
                 MapWindow.apply_hotkey_combo(window, "hotkey", "Alt+Shift+F12")
