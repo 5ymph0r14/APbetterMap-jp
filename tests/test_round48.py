@@ -123,7 +123,7 @@ class Round48Tests(unittest.TestCase):
         with (patch.dict("sys.modules", modules),
               patch.object(kibo_catch, "monotonic", side_effect=[0, 1, 31])):
             sampler.publish_ocr(True)
-            self.assertIn("中国語の OCR 言語パックがありません", sampler.events.get()[1])
+            self.assertIn("日本語の OCR 言語パックがありません", sampler.events.get()[1])
             sampler.publish_ocr(True)
             self.assertTrue(sampler.events.empty())
             sampler.publish_ocr(True)

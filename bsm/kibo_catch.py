@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import dataclass
 import logging
+import os
 import re
 from threading import Lock
 from time import monotonic
@@ -9,10 +10,21 @@ from time import monotonic
 import cv2
 import numpy as np
 
-PREFIX_PATTERN = re.compile(r"(异色|星彩)([\u4e00-\u9fff]{1,10})?")
-CATCH_KEYWORDS = ("放生", "小屋", "点击空白", "空白区域", "查看详情", "家园")
-NON_CATCH_BOT_KEYWORDS = ("奇波小屋", "奇波喂食", "整理", "总评", "拖拽", "喂食", "星识", "战斗信息", "基础信息", "潜能")
-NON_CATCH_HEADER_KEYWORDS = ("奇波小屋", "奇波喂食", "小屋", "喂食")
+# 日本語クライアントでは「異彩」と表示される。記録用のキーは中国語（异色/星彩）のまま。
+PREFIX_PATTERN = re.compile(r"(异色|異彩|异彩|星彩)([\u30a0-\u30ff\u4e00-\u9fff]{1,10})?")
+PREFIX_KEYS = {"異彩": "异色", "异彩": "异色"}
+CATCH_KEYWORDS = ("放生", "小屋", "点击空白", "空白区域", "查看详情", "家园",
+                  "お別れ", "詳細確認", "空白部分", "をタップ")
+NON_CATCH_BOT_KEYWORDS = ("奇波小屋", "奇波喂食", "整理", "总评", "拖拽", "喂食", "星识", "战斗信息", "基础信息", "潜能",
+                          # 日本語クライアント（キボ小屋・キボ餌やり画面）。捕獲結果画面にも「お別れ」「小屋」があるので単独では使わない
+                          "キボ小屋", "餌やり", "総合評価", "ドラッグ", "長押し", "戦闘情報", "基本情報", "潜在能力", "星識")
+NON_CATCH_HEADER_KEYWORDS = ("奇波小屋", "奇波喂食", "小屋", "喂食", "キボ小屋", "キボ餌やり", "餌やり")
+
+
+# 文字認識の言語。日本語版のゲーム画面を読むため ja-JP にしている（元の中国語版は zh-Hans-CN）。
+OCR_LANGUAGE = "ja-JP"
+# 確認用モード：環境変数 APBM_OCR_LOG=1 で起動すると、読み取った文字を logs/bsm.log に書き出す。
+OCR_LOG = os.environ.get("APBM_OCR_LOG", "").strip() not in ("", "0")
 
 
 @dataclass(frozen=True)
@@ -25,7 +37,7 @@ class CatchFrame:
 
 
 class WinOcr:
-    """进程内 Windows WinRT 简体中文 OCR 封装（线程安全，失败时安全退回空字符串）。"""
+    """进程内 Windows WinRT OCR 封装（言語は OCR_LANGUAGE。线程安全，失败时安全退回空字符串）。"""
 
     def __init__(self):
         self._lock = Lock()
@@ -34,6 +46,7 @@ class WinOcr:
         self._recognize_failures = 0
         self._retry_at = 0
         self.notice = None
+        self._logged = {}
 
     def _ensure_engine(self):
         if self._failed and monotonic() < self._retry_at:
@@ -48,9 +61,9 @@ class WinOcr:
             import winrt.windows.storage.streams
             import winrt.windows.foundation.collections
 
-            engine = OcrEngine.try_create_from_language(Language("zh-Hans-CN"))
+            engine = OcrEngine.try_create_from_language(Language(OCR_LANGUAGE))
             if engine is None:
-                self.disable("中国語の OCR 言語パックがありません")
+                self.disable("日本語の OCR 言語パックがありません")
                 return None
             self._bitmap = SoftwareBitmap, BitmapPixelFormat.BGRA8, BitmapAlphaMode.PREMULTIPLIED
             self._buffer = CryptographicBuffer
@@ -59,8 +72,8 @@ class WinOcr:
             self._recognize_failures = 0
             self.notice = None
             return engine
-        except Exception:  # noqa: BLE001
-            self.disable("中国語の OCR を起動できません")
+        except Exception as exc:  # noqa: BLE001
+            self.disable(f"日本語の OCR を起動できません（{type(exc).__name__}: {exc}）")
             return None
 
     def initialize(self):
@@ -92,6 +105,7 @@ class WinOcr:
                 return ""
             try:
                 h, w = bgr.shape[:2]
+                source_size = w, h
                 if h < 120:
                     scale = 2 if h >= 60 else 3
                     bgr = cv2.resize(bgr, (w * scale, h * scale), interpolation=cv2.INTER_CUBIC)
@@ -115,7 +129,18 @@ class WinOcr:
                     self.disable()
                 return ""
             self._recognize_failures = 0
+            if OCR_LOG:
+                self._log_text(source_size, text)
             return text
+
+    def _log_text(self, size, text):
+        """確認用モード：同じ大きさの画像で前回と違う文字が読めたときだけ記録する（ログが埋まらないように）。"""
+        if self._logged.get(size) == text:
+            return
+        self._logged[size] = text
+        if len(self._logged) > 64:
+            self._logged.clear()
+        logging.info("文字認識 %dx%d：%s", *size, text or "（文字なし）")
 
 
 _DEFAULT_OCR = WinOcr()
@@ -274,7 +299,12 @@ def analyze_catch_frame(frame_bgr, ocr_fn=None, *, enhance=None):
         if _DEFAULT_OCR.unavailable:
             return CatchFrame(False)
     enhance = ocr_fn is None if enhance is None else enhance
-    ocr = ocr_fn or default_ocr
+    raw_ocr = ocr_fn or default_ocr
+
+    def ocr(image):
+        # 日本語 OCR は文字ごとに空白を挟むことがあるので詰めてから照合する
+        return re.sub(r"\s+", "", raw_ocr(image) or "")
+
     bot = frame_bgr[int(h * 0.76):int(h * 0.96), int(w * 0.20):int(w * 0.80)]
     bot_text = ocr(bot)
     if ocr_fn is None and _DEFAULT_OCR.unavailable:
@@ -306,7 +336,7 @@ def analyze_catch_frame(frame_bgr, ocr_fn=None, *, enhance=None):
     if not match and enhance:
         tl_text = ocr(_enhance_white_text(tl))
         match = PREFIX_PATTERN.search(tl_text)
-    prefix = match.group(1) if match else ""
+    prefix = PREFIX_KEYS.get(match.group(1), match.group(1)) if match else ""
     name = f"{prefix}{match.group(2) or ''}" if match else ""
     shiny = detect_rainbow_talent(frame_bgr)
 
