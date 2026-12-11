@@ -26,6 +26,8 @@ from .locator import FOG_STATE
 from .mapdata import clear_tiles, REGIONS, SIZE
 from . import migrate
 from .overlay import OverlayWindow, WARNING, short_tracker_status
+from .kibo_attributes import (ATTRIBUTE_ORDER, FILTER_CATEGORY as KIBO_FILTER_CATEGORY, ICON_PREFIX as ELEMENT_ICON_PREFIX,
+                              filter_key, icon_key, load_icon)
 from .poi import POIIndex, Point, enabled
 from .regions import region_revision, regions_if_ready, set_ready_listener
 from .render import (GAME_PIN_STYLE, LEGACY_PIN_STYLE, METERS_PER_PIXEL, SpawnViewport,
@@ -1280,7 +1282,11 @@ class MapWindow:
     def pin_image(self, category, done=False):
         key = category, done
         if key not in self.pin_images:
-            image = pin(*key, self.pin_style())
+            image = None
+            if category.startswith(ELEMENT_ICON_PREFIX):
+                image = load_icon(category)
+            if image is None:
+                image = pin(*key, self.pin_style())
             if widgets.SCALE > 1.05:  # 高分屏下图标同比放大
                 size = round(image.width * widgets.SCALE)
                 image = image.resize((size, size), resample=3)  # 3 = LANCZOS
@@ -1332,12 +1338,42 @@ class MapWindow:
             for row in group:
                 rows.append(row)
                 self.filter_actions.append((row.category,))
+                if row.category == KIBO_FILTER_CATEGORY and row.toggle:
+                    self.add_kibo_filter_rows(rows)
         self.filters.set_rows(rows, self.filters.selected)
 
+    def add_kibo_filter_rows(self, rows):
+        """「捕獲可能キボ」の下に属性フィルタのメニューを差し込む（属性フィルタ有効のときだけ属性の行を出す）。"""
+        kibo_filter = self.store.data["kibo_filter"]
+        rows.append(Row("属性フィルタ有効", toggle=kibo_filter["enabled"], indent=2))
+        self.filter_actions.append(lambda value: self.store.data["kibo_filter"].update(enabled=value))
+        if not kibo_filter["enabled"]:
+            return
+        rows.append(Row("単一属性のみ表示", toggle=kibo_filter["single_only"], indent=2))
+        self.filter_actions.append(lambda value: self.store.data["kibo_filter"].update(single_only=value))
+        off = set(kibo_filter["off"])
+        all_on = not off.intersection(ATTRIBUTE_ORDER)
+        rows.append(Row("属性", toggle=all_on, indent=2, header=True,
+                        suffix="すべてオフ" if all_on else "すべてオン"))
+        self.filter_actions.append(lambda value: self.set_kibo_attributes(ATTRIBUTE_ORDER, value))
+        for attribute in ATTRIBUTE_ORDER:
+            rows.append(Row(attribute, toggle=attribute not in off, indent=3, icon=icon_key(attribute)))
+            self.filter_actions.append(lambda value, a=attribute: self.set_kibo_attributes((a,), value))
+
+    def set_kibo_attributes(self, attributes, value):
+        kibo_filter = self.store.data["kibo_filter"]
+        off = [a for a in kibo_filter["off"] if a not in attributes]
+        if not value:
+            off += attributes
+        kibo_filter["off"] = list(dict.fromkeys(off))
+
     def click_filter(self, index):
-        categories = self.filter_actions[index]
+        action = self.filter_actions[index]
         value = not self.filters.rows[index].toggle
-        self.store.data["filters"].update(dict.fromkeys(categories, value))
+        if callable(action):
+            action(value)
+        else:
+            self.store.data["filters"].update(dict.fromkeys(action, value))
         self.layers_changed()
 
     def toggle_hide_done(self):
@@ -1749,17 +1785,18 @@ class MapWindow:
         located = self.fix is not None
         origin = (self.fix.x, self.fix.y) if located else self.center
         filters, done = self.store.data["filters"], self.done
-        inputs = self.region, index, located, filters, done
+        kibo_filter = self.store.data["kibo_filter"]
+        inputs = self.region, index, located, filters, done, filter_key(kibo_filter)
         previous = getattr(self, "nearby_view", None)
         if previous and inputs == previous[0] and math.dist(origin, previous[1]) <= 8:
             return
-        self.nearby_view = (self.region, index, located, filters.copy(), done), origin
+        self.nearby_view = (self.region, index, located, filters.copy(), done, filter_key(kibo_filter)), origin
         title = "キャラクターに近い順" if located else "未測定 · 表示中央からの距離"
         hidden = sum(not enabled(category, filters) for category in {p.category for p in index.points}) if index else 0
         if hidden:
             title += f"\n「表示」で非表示：{hidden} カテゴリ"
         self.nearby_label.configure(text=title)
-        hits = index.nearby(*origin, filters, done) if index else []
+        hits = index.nearby(*origin, filters, done, kibo_filter=kibo_filter) if index else []
         self.set_list(self.nearby_list, [p for p, _, _ in hits],
                       (p.name for p, _, _ in hits),
                       (f"{distance * METERS_PER_PIXEL[self.region]:.0f} m · {angle}"
@@ -3778,7 +3815,8 @@ class MapWindow:
                            for m in self.store.markers(region))
                 points = chain(index.points if index else (), markers)
                 self.lan.publish_pois(region, points, self.store.data["filters"],
-                                      self.store.done(region), self.hide_done.get())
+                                      self.store.done(region), self.hide_done.get(),
+                                      kibo_filter=self.store.data["kibo_filter"])
             self.lan_dirty = False
         if now - self.lan_published >= .2:
             fix = self.fix
@@ -5171,7 +5209,8 @@ class MapWindow:
             index = POIIndex(())
         if index:
             points = index.visible(center, zoom, width, height, filters, done,
-                                   self.hide_done.get(), extras, selected, allowed)
+                                   self.hide_done.get(), extras, selected, allowed,
+                                   kibo_filter=self.store.data["kibo_filter"])
         else:
             points = [p for p in extras if enabled(p.category, filters) or p == selected]
         return points, done

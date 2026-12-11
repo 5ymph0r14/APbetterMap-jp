@@ -25,7 +25,7 @@ from . import fsutil
 from .explore import COVERAGE_ALPHA, SIDE
 from .i18n import ja
 from .mapdata import REGIONS, RESOURCES, ROOT, SIZE, read_tile
-from .poi import CATEGORIES, FALLBACK, GAME_ICONS, LANDMARKS, enabled
+from .poi import CATEGORIES, FALLBACK, GAME_ICONS, LANDMARKS, shown
 from .regions import REGION_FILE, load_regions, region_revision
 from .render import LEGACY_PIN_STYLE, pin
 
@@ -356,9 +356,9 @@ class LanServer:
         pin_png.cache_clear()
         self.icon_revision = secrets.token_hex(6)
 
-    def publish_pois(self, region, points, filters, done, hide_done=False):
+    def publish_pois(self, region, points, filters, done, hide_done=False, kibo_filter=None):
         points = list(points)
-        visible = [p for p in points if enabled(p.category, filters)
+        visible = [p for p in points if shown(p, filters, kibo_filter)
                    and (not hide_done or p.id not in done)]
         visible.sort(key=lambda p: (p.category != "自定义标记",
                                     CATEGORIES.get(p.category, FALLBACK)[0] not in LANDMARKS,
