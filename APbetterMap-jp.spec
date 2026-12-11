@@ -10,6 +10,7 @@ datas = [
     ('assets', 'assets'),                    # アイコン・プリセットルート・境界データ・特殊キボのテンプレート
     ('bsm/web/index.html', 'bsm/web'),       # スマホ同期のページ
     ('localization/jp.json', 'localization'),  # 日本語の対訳
+    ('localization/kibo_attributes.json', 'localization'),  # キボの属性（表示タブの属性フィルタ）
 ]
 hiddenimports = []
 # 文字認識（WinRT OCR）を使う場合だけ winrt を同梱する。入っていなければ文字認識なしでビルドされる。
