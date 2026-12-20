@@ -54,7 +54,7 @@
 
 ## 🚀 使い方
 
-1. [Releases](https://github.com/5ymph0r14/APbetterMap-jp/releases) から `APbetterMap-jp-*-win64.zip`をダウンロードして解凍します。
+1. [Releases](https://github.com/5ymph0r14/APbetterMap-jp/releases) から `APbetterMap-v*-jp*-win64.zip`をダウンロードして解凍します。
 2. `APbetterMap.exe` を起動します。初回はマップキャッシュ（約 250 MB）の生成に十数秒かかります。マップ素材が無い場合は、画面の案内に従って「素材をダウンロード」を押してください。
 3. ゲームは**ウィンドウモードまたはボーダーレス**で起動し、左上のミニマップが見える状態にしてください。数秒で測定が始まります。
 

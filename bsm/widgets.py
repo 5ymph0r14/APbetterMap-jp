@@ -45,6 +45,7 @@ class Row:
     done: bool = False
     indent: int = 0
     header: bool = False
+    icon: str = ""  # category 以外のアイコン（image_for に渡すキー）。category があればそちらを優先
 
 
 def row_color(row):
@@ -413,8 +414,8 @@ class DarkList(ttk.Frame):
             if row.suffix:
                 c.create_text(right, mid, text=row.suffix, fill=C.MUTED, font=self.font, anchor="e")
                 right -= self.font.measure(row.suffix)+px(SPACE_MD)
-            if row.category:
-                c.create_image(px(17) + indent, mid, image=self.image_for(row.category, row.done))
+            if row.category or row.icon:
+                c.create_image(px(17) + indent, mid, image=self.image_for(row.category or row.icon, row.done))
                 left = px(33) + indent
             face = self.bold if row.header else self.font
             label = row.label

@@ -1,5 +1,6 @@
 """骑乘状态识别：基于游戏右下角技能栏与按键胶囊特征。"""
 from dataclasses import dataclass
+import re
 
 import cv2
 import numpy as np
@@ -86,20 +87,35 @@ def mount_text_bands(view, height):
         yield band
 
 
+# 日本語版の右側の操作案内：
+#   騎乗（地上・飛行）：「キボから降りる」、飛行中はさらに「高度アップ」「高度ダウン」
+#   徒歩：「キボに乗る」
+# 「マウント管理（長押し）」「キボとスターリンク」「エモート」「キボを召喚」は徒歩・地上の騎乗の両方で出るので使わない。
+# 「キボ」は「キポ」と読まれることがあるので、キボの部分には頼らない。
+JA_RIDING = re.compile(r"降り|ら降|高度")
+JA_WALKING = re.compile(r"に乗|乗る")
+
+
 def mount_from_text(text):
-    """按 OCR 文字判断：退出骑乘 / Space → 骑乘；开启骑乘轮盘 → 步行；都没有 → None。
-    低分辨率下「骑」常被认错，所以只要求关键片段。"""
+    """文字認識の結果から判定する：騎乗 → MountState(True)、徒歩 → MountState(False)、分からない → None。
+    日本語版：「降りる」「高度」→ 騎乗、「乗る」→ 徒歩。
+    中国語版：退出骑乘 / Space → 骑乘；开启骑乘轮盘 → 步行（低分辨率下「骑」常被认错，所以只要求关键片段）。"""
     t = (text or "").replace(" ", "")
-    if "退出" in t or "出骑" in t or "space" in t.casefold():
+    if JA_RIDING.search(t) or "退出" in t or "出骑" in t or "space" in t.casefold():
         return MountState(True)
-    if "轮盘" in t or "乘轮" in t or "开启" in t or "启骑" in t:
+    if JA_WALKING.search(t) or "轮盘" in t or "乘轮" in t or "开启" in t or "启骑" in t:
         return MountState(False)
     return None
 
 
+# 飛行中の操作案内のキー表示（Space・Ctrl と1文字キー4つ）を探す範囲（画面の高さに対する割合、右下から）。
+# 日本語版は案内の行が多く、Space が画面の高さの約 .43 上に来るため、中国語版の .30 から広げている。
+FLIGHT_BAND = (.47, .23)
+
+
 def detect_flight_keycaps(frame_bgr, height):
     """识别右侧飞行 HUD 的 Space、Ctrl 和四枚单字母键帽。"""
-    band = frame_bgr[-round(.30 * height):, -round(.23 * height):]
+    band = frame_bgr[-round(FLIGHT_BAND[0] * height):, -round(FLIGHT_BAND[1] * height):]
     low = band.min(axis=2)
     high = band.max(axis=2)
     mask = ((low >= 205) & (high - low <= 35)).astype(np.uint8)

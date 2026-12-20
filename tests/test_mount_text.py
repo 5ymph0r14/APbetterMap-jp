@@ -22,6 +22,20 @@ class TextRuleTests(unittest.TestCase):
     def test_riding_wins_over_walking_words(self):
         self.assertEqual(mount_from_text("退出骑乘 开启骑乘轮盘"), MountState(True))
 
+    def test_japanese_riding_text(self):
+        for text in ("キボから降りる T", "キポから降りる", "高度アップ Space 高度ダウン Ctrl",
+                     "マウント管理(長押し) キボから降りる"):
+            self.assertEqual(mount_from_text(text), MountState(True), text)
+
+    def test_japanese_walking_text(self):
+        for text in ("キボに乗る T", "キポに乗る", "マウント管理(長押し) キボに乗る"):
+            self.assertEqual(mount_from_text(text), MountState(False), text)
+
+    def test_japanese_hint_shown_in_both_states_is_unknown(self):
+        for text in ("マウント管理(長押し)", "キボとスターリンク エモート", "キボとスターリンク エモート キボを召喚",
+                     "キボを召喚", "編成"):
+            self.assertIsNone(mount_from_text(text), text)
+
     def test_unreadable_is_none(self):
         for text in ("", None, "星结奇波 动作表情 Shift", "编队 F3 F5"):
             self.assertIsNone(mount_from_text(text), text)

@@ -26,6 +26,8 @@ from .locator import FOG_STATE
 from .mapdata import clear_tiles, REGIONS, SIZE
 from . import migrate
 from .overlay import OverlayWindow, WARNING, short_tracker_status
+from .kibo_attributes import (ATTRIBUTE_ORDER, FILTER_CATEGORY as KIBO_FILTER_CATEGORY, ICON_PREFIX as ELEMENT_ICON_PREFIX,
+                              filter_key, icon_key, load_icon)
 from .poi import POIIndex, Point, enabled
 from .regions import region_revision, regions_if_ready, set_ready_listener
 from .render import (GAME_PIN_STYLE, LEGACY_PIN_STYLE, METERS_PER_PIXEL, SpawnViewport,
@@ -86,6 +88,9 @@ DONE_RADIUS_METERS = 20
 DONE_UNDO_SECONDS = 10
 DONE_FEEDBACK_MS = 2000
 AUTO_DONE_LABEL = "探索済み自動化（宝箱/謎解き/星の律動）"
+# 毎日リポップしうる宝箱（「宝箱の出現候補」）。探索済みをまとめて解除できるようにする
+REPOP_CHEST_CATEGORY = "宝箱刷新候选"
+REPOP_CHEST_CLEAR_LABEL = "リポップ宝箱の探索状態をクリア"
 SPECIAL_KIBO_MESSAGE = "近くに特殊キボがいます"
 SPECIAL_KIBO_NOTICE_SECONDS = 6
 ALERT_SOUND_LIMIT = 5 * 1024 * 1024
@@ -473,6 +478,8 @@ class MapWindow:
         self.game_icons_button = Pill(layer_actions, self.toggle_game_icons, "ゲームアイコン", compact=True)
         self.game_icons_button.pack(side="left")
         self.add_auto_done_button(self.layers).pack(anchor="w", pady=(0, px(4)))
+        Pill(self.layers, self.clear_repop_chests, REPOP_CHEST_CLEAR_LABEL, compact=True).pack(
+            anchor="w", pady=(0, px(4)))
         self.game_icons_button.update_label("ゲームアイコン", self.store.data["game_icons"])
         self.restore_hidden_button = Pill(region_actions, self.restore_hidden_points, compact=True)
         self.filters = DarkList(self.layers, self.click_filter, self.pin_image)
@@ -1280,7 +1287,11 @@ class MapWindow:
     def pin_image(self, category, done=False):
         key = category, done
         if key not in self.pin_images:
-            image = pin(*key, self.pin_style())
+            image = None
+            if category.startswith(ELEMENT_ICON_PREFIX):
+                image = load_icon(category)
+            if image is None:
+                image = pin(*key, self.pin_style())
             if widgets.SCALE > 1.05:  # 高分屏下图标同比放大
                 size = round(image.width * widgets.SCALE)
                 image = image.resize((size, size), resample=3)  # 3 = LANCZOS
@@ -1332,12 +1343,42 @@ class MapWindow:
             for row in group:
                 rows.append(row)
                 self.filter_actions.append((row.category,))
+                if row.category == KIBO_FILTER_CATEGORY and row.toggle:
+                    self.add_kibo_filter_rows(rows)
         self.filters.set_rows(rows, self.filters.selected)
 
+    def add_kibo_filter_rows(self, rows):
+        """「捕獲可能キボ」の下に属性フィルタのメニューを差し込む（属性フィルタ有効のときだけ属性の行を出す）。"""
+        kibo_filter = self.store.data["kibo_filter"]
+        rows.append(Row("属性フィルタ有効", toggle=kibo_filter["enabled"], indent=2))
+        self.filter_actions.append(lambda value: self.store.data["kibo_filter"].update(enabled=value))
+        if not kibo_filter["enabled"]:
+            return
+        rows.append(Row("単一属性のみ表示", toggle=kibo_filter["single_only"], indent=2))
+        self.filter_actions.append(lambda value: self.store.data["kibo_filter"].update(single_only=value))
+        off = set(kibo_filter["off"])
+        all_on = not off.intersection(ATTRIBUTE_ORDER)
+        rows.append(Row("属性", toggle=all_on, indent=2, header=True,
+                        suffix="すべてオフ" if all_on else "すべてオン"))
+        self.filter_actions.append(lambda value: self.set_kibo_attributes(ATTRIBUTE_ORDER, value))
+        for attribute in ATTRIBUTE_ORDER:
+            rows.append(Row(attribute, toggle=attribute not in off, indent=3, icon=icon_key(attribute)))
+            self.filter_actions.append(lambda value, a=attribute: self.set_kibo_attributes((a,), value))
+
+    def set_kibo_attributes(self, attributes, value):
+        kibo_filter = self.store.data["kibo_filter"]
+        off = [a for a in kibo_filter["off"] if a not in attributes]
+        if not value:
+            off += attributes
+        kibo_filter["off"] = list(dict.fromkeys(off))
+
     def click_filter(self, index):
-        categories = self.filter_actions[index]
+        action = self.filter_actions[index]
         value = not self.filters.rows[index].toggle
-        self.store.data["filters"].update(dict.fromkeys(categories, value))
+        if callable(action):
+            action(value)
+        else:
+            self.store.data["filters"].update(dict.fromkeys(action, value))
         self.layers_changed()
 
     def toggle_hide_done(self):
@@ -1749,17 +1790,18 @@ class MapWindow:
         located = self.fix is not None
         origin = (self.fix.x, self.fix.y) if located else self.center
         filters, done = self.store.data["filters"], self.done
-        inputs = self.region, index, located, filters, done
+        kibo_filter = self.store.data["kibo_filter"]
+        inputs = self.region, index, located, filters, done, filter_key(kibo_filter)
         previous = getattr(self, "nearby_view", None)
         if previous and inputs == previous[0] and math.dist(origin, previous[1]) <= 8:
             return
-        self.nearby_view = (self.region, index, located, filters.copy(), done), origin
+        self.nearby_view = (self.region, index, located, filters.copy(), done, filter_key(kibo_filter)), origin
         title = "キャラクターに近い順" if located else "未測定 · 表示中央からの距離"
         hidden = sum(not enabled(category, filters) for category in {p.category for p in index.points}) if index else 0
         if hidden:
             title += f"\n「表示」で非表示：{hidden} カテゴリ"
         self.nearby_label.configure(text=title)
-        hits = index.nearby(*origin, filters, done) if index else []
+        hits = index.nearby(*origin, filters, done, kibo_filter=kibo_filter) if index else []
         self.set_list(self.nearby_list, [p for p, _, _ in hits],
                       (p.name for p, _, _ in hits),
                       (f"{distance * METERS_PER_PIXEL[self.region]:.0f} m · {angle}"
@@ -2002,6 +2044,32 @@ class MapWindow:
             self.cancel_done_feedback()
             self.status.set(f"消去しました：{len(done)} 件の完了記録（Ctrl+Z で元に戻せます）")
             self.canvas.focus_set()
+
+    def clear_repop_chests(self):
+        """全マップの「宝箱の出現候補」だけ、探索済みを解除する（確認・元に戻すはなし）。"""
+        targets = {}
+        for region, index in self.source_pois.items():
+            ids = {p.id for p in index.points if p.category == REPOP_CHEST_CATEGORY} & self.store.done(region)
+            if ids:
+                targets[region] = ids
+        total = sum(len(ids) for ids in targets.values())
+        if not total:
+            self.status.set("探索済みのリポップ宝箱はありません")
+            return
+        previous = {region: self.store.done(region) for region in targets}
+        for region, ids in targets.items():
+            self.store.replace_done(region, previous[region] - ids)
+        try:
+            self.store.save()
+        except OSError as error:
+            for region, ids in previous.items():
+                self.store.replace_done(region, ids)
+            self.tracking_notice(f"保存に失敗：{error}")
+            return
+        self.last_hotkey_mark = None
+        self.last_nearby = float("-inf")
+        self.refresh_completion(False)
+        self.status.set(f"リポップ宝箱 {total} 件の探索済みを解除しました")
 
     def update_undo_button(self):
         if self.undo_stack:
@@ -2375,17 +2443,30 @@ class MapWindow:
                               spacing1=px(2), spacing3=px(2))
         message.tag_configure("group_hint", foreground=C.MUTED)
         message.tag_configure("heading", font=("Yu Gothic UI", 10, "bold"), spacing1=px(4))
-        message.insert("end", "フィードバック用 QQ グループ（中国語） 697437136\n", "group")
-        message.insert("end", "問題があれば、ソフトのバージョン・ゲームの配信元・ウィンドウモード・再現手順を添えて報告してください。"
-                              "下部の「診断を保存」でファイルを作成して添付できます。送信前に個人情報が含まれていないか確認してください。\n\n", "group_hint")
+        message.insert("end", "不具合の報告先：日本語版 GitHub Issues\n", "group")
+        message.insert("end", "日本語化や日本語版独自の機能（文字認識の日本語対応、属性フィルタ、リポップ宝箱のクリアなど）の不具合は、"
+                              "日本語版の GitHub Issues（github.com/5ymph0r14/APbetterMap-jp/issues）へ報告してください。\n"
+                              "報告するときは、ソフトのバージョン、ゲームの配信元、ウィンドウモード、再現手順を添えてください。"
+                              "下部の「診断を保存」でファイルを作成して添付できます。送信前に、個人情報が含まれていないか確認してください。\n\n",
+                       "group_hint")
         for heading, lines in (
                 ("更新内容", (
-                    "「ミニマップを手動で選択」がクラウドゲームや手動で選んだ任意のウィンドウに対応しました。ウィンドウサイズごとに保存され、最大化 / 元に戻すと自動で換算します。",)),
+                    "日本語版のゲーム画面の文字認識に対応しました：歩行・騎乗の判定、捕獲結果の判定（輝き・異彩・星彩）、"
+                    "探索済み自動化（宝箱・謎解き・星の律動・読み物）。",
+                    "表示タブに「属性フィルタ」を追加しました。「捕獲可能キボ」を属性（火・風・地・木・氷・水・雷・光・闇）で絞り込めます。"
+                    "2属性のキボは、どちらかの属性が一致すれば表示します。「単一属性のみ表示」を選ぶと、2属性のキボは表示しません。",
+                    "表示タブに「リポップ宝箱の探索状態をクリア」を追加しました。全マップの「宝箱の出現候補」の探索済みだけを、まとめて解除します。",
+                    "新バージョンの確認が、日本語版のバージョン表記（例：1.8.1-jp2）に対応しました。")),
+                ("ご利用にあたって", (
+                    "文字認識を使うには、Windows に日本語の「光学式文字認識」が入っている必要があります。"
+                    "「設定 → 時刻と言語 → 言語と地域」の、日本語の言語オプションから追加できます。",
+                    "ミニマップのオーバーレイを表示したまま捕獲結果を判定させるには、オーバーレイの設定で「キャプチャから隠す」をオンにしてください。"
+                    "オフのままだと捕獲結果は判定されません。",
+                    "開けても星識の経験値がもらえない宝箱（宝箱の出現候補など）は、探索済み自動化の対象外です。")),
                 ("残っている可能性のある問題", (
-                    "一部のブラウザ版クラウドゲームや排他的フルスクリーンでは、まだ測定できない場合があります。",
-                    "捕獲結果の文字認識・宝箱の探索済み自動化・特殊キボ通知は、エフェクトや遮蔽物があると検出漏れが起こる場合があります。")),
-                ("実機での検証待ち", (
-                    "クラウドゲームのウィンドウでのミニマップ手動選択の動作。",))):
+                    "一部のブラウザ版クラウドゲームや、排他的フルスクリーンでは、まだ測定できない場合があります。",
+                    "捕獲結果の文字認識、宝箱の探索済み自動化、特殊キボ通知は、エフェクトや遮蔽物があると検出漏れが起こる場合があります。",
+                    "背景が明るい場面などでは、日本語の文字の読み取りに失敗することがあります。"))):
             message.insert("end", heading + "\n", "heading")
             message.insert("end", "".join(f"• {line}\n" for line in lines) + "\n")
         message.delete("end-3c", "end-1c")  # 去掉最后一节后多余的空行
@@ -3778,7 +3859,8 @@ class MapWindow:
                            for m in self.store.markers(region))
                 points = chain(index.points if index else (), markers)
                 self.lan.publish_pois(region, points, self.store.data["filters"],
-                                      self.store.done(region), self.hide_done.get())
+                                      self.store.done(region), self.hide_done.get(),
+                                      kibo_filter=self.store.data["kibo_filter"])
             self.lan_dirty = False
         if now - self.lan_published >= .2:
             fix = self.fix
@@ -5171,7 +5253,8 @@ class MapWindow:
             index = POIIndex(())
         if index:
             points = index.visible(center, zoom, width, height, filters, done,
-                                   self.hide_done.get(), extras, selected, allowed)
+                                   self.hide_done.get(), extras, selected, allowed,
+                                   kibo_filter=self.store.data["kibo_filter"])
         else:
             points = [p for p in extras if enabled(p.category, filters) or p == selected]
         return points, done

@@ -18,6 +18,7 @@ import zlib
 
 from . import fsutil
 from .mapdata import REGIONS, ROOT, SIZE
+from .kibo_attributes import clean_filter as clean_kibo_filter, default_filter as default_kibo_filter
 from .explore import DEFAULT_SCAN_METERS, PACKED_SIZE, ExploreGrid, clamp_scan_meters
 from .regions import _asset_root
 from .hotkey import DEFAULT_DONE_KEY, DEFAULT_OVERLAY_KEY, parse_hotkey
@@ -67,6 +68,8 @@ def clamp_main_opacity(value):
 
 def defaults():
     return {"done": {}, "hidden": {}, "markers": {}, "filters": {}, "auto_done": True,
+            # 「捕獲可能キボ」の属性フィルタ（表示タブ）
+            "kibo_filter": default_kibo_filter(),
             "special_kibo": True, "special_kibo_sound": True, "show_spawn_range": False,
             **dict.fromkeys(REGION_LAYER_KEYS, True),
             "collapsed": False, "hide_done": False, "theme": "dark", "game_icons": True,
@@ -703,6 +706,7 @@ def sanitize(raw):
     filters = raw.get("filters")
     if isinstance(filters, dict):
         data["filters"] = {k: v for k, v in filters.items() if isinstance(k, str) and isinstance(v, bool)}
+    data["kibo_filter"] = clean_kibo_filter(raw.get("kibo_filter"))
     for key in ("collapsed", "hide_done", "main_topmost", "auto_done",
                 "game_icons", "special_kibo", "special_kibo_sound", "show_spawn_range", "onboarding_done",
                 *REGION_LAYER_KEYS):

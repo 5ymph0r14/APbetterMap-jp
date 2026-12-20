@@ -27,8 +27,9 @@ from bsm.automark import (AutoMarkMonitor, EXP_INTERVAL, FIX_MAX_AGE, TOAST_INTE
                          exp_popup_region, has_exp_badge, has_pickup_text, pickup_region,
                          pickup_text_band, read_exp)
 from bsm.overlay import intersects_roi
-from bsm.mount import (MountMonitor, detect_mobile_mount_state, detect_mount_state, mount_crop,
-                       mount_from_text, mount_text_bands, mount_text_region)
+from bsm.mount import (MountMonitor, MountState, detect_flight_keycaps, detect_mobile_mount_state,
+                       detect_mount_state, mount_crop, mount_from_text, mount_text_bands,
+                       mount_text_region)
 from bsm.poi import FILES, POIIndex
 from bsm.locator import FOG_STATE, Matcher, SCALES, WIDE_SCALES, Tracker
 from bsm.mapdata import ROOT, MapData, build_maps, read_image
@@ -829,6 +830,9 @@ class SweepSampler:
                     return state
             if not self.ocr.unavailable:
                 return None
+        # 日本語版の飛行中のキー表示は mount_crop より上にあるので、切り抜く前の範囲で先に探す。
+        if detect_flight_keycaps(view, size[1]):
+            return MountState(True)
         mx, my = mount_crop(*size)
         return detect_mount_state(view[max(0, my - y):, max(0, mx - x):], size)
 

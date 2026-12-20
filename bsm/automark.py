@@ -102,7 +102,8 @@ def _text(lines):
 
 def parse_exp(lines):
     text = re.sub(r"\s+", "", _text(lines))
-    label = re.search(r"星识|犀识|识等|识[0-9]?[级級]", text)
+    # 日本語クライアントでは「星識レベル」
+    label = re.search(r"星识|犀识|识等|识[0-9]?[级級]|星識|識レ|レベル", text)
     for match in re.finditer(r"(?<!\d)(\d{1,7})/(\d{3,6})(?!\d)", text):
         raw, denominator = match.groups()
         total = int(denominator)
@@ -122,14 +123,19 @@ def parse_exp(lines):
 
 def classify_toasts(lines):
     text = re.sub(r"\s+", "", _text(lines)).lower()
-    if re.search(r"星律[·.]", text) or ("用以平衡" in text and "准则" in text):
+    # 日本語クライアントでは「星の律動・芽吹の谷」「星の律動・都市国家フリス」など
+    if re.search(r"星律[·.]|星の?律動", text) or ("用以平衡" in text and "准则" in text):
         return "astraxiom"
-    if re.search(r"快[捷睫撾0]?[阅厠阋0]?读", text) or (
+    # 日本語クライアントでは「書籍を獲得」「クイック閲覧」
+    if re.search(r"快[捷睫撾0]?[阅厠阋0]?读|クイック閲|イック閲覧|書籍を獲", text) or (
             "获得" in text and re.search(r"(?:[捷睫][阅厠0]?读|阅读)(?!任务)", text)):
         return "reading"
-    if re.search(r"[·.][荧烁]|精致的贝壳", text):
+    # 日本語クライアントでは「潮水のエコー・蛍」「潮水のエコー・爍」など。
+    # 輝・耀・煌は中国語版（辉/耀/煌）でも謎解き扱いしていないので入れない
+    if re.search(r"[·.・][荧烁蛍螢爍]|精致的贝壳|精巧な貝", text):
         return "puzzle_loot"
-    if re.search(r"(?:短刀|耳饰|披|装备|贝壳|尤尼|微粒|星结卡|星识经验)[^x×\d]{0,5}[x×]\d+", text):
+    if re.search(r"(?:短刀|耳饰|披|装备|贝壳|尤尼|微粒|星结卡|星识经验"
+                 r"|ステラカード|元素の砂|霊薬|貝殻)[^x×\d]{0,5}[x×]\d+", text):
         return "chest"
     return None
 

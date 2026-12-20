@@ -29,11 +29,18 @@ USER_AGENT = f"APbetterMap/{VERSION}"  # 如实标明是本软件发出的请求
 
 
 def parse_version(tag):
-    """'v1.2.10' -> (1, 2, 10)；无法识别时返回 None。"""
-    match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", str(tag).strip())
+    """バージョン表記を比較用のタプルにする。読めないときは None。
+
+    日本語版は「元にした本家のバージョン + -jpN（日本語版の改訂番号）」で表す。
+    'v1.8.1' -> (1, 8, 1, 1)（-jp が付かない版は改訂 1 とみなす）
+    'v1.8.1-jp2' -> (1, 8, 1, 2)、'v1.8.1-jp.2' や 'V1.8.1-JP2' も同じ
+    'v1.9' -> (1, 9, 0, 1)
+    """
+    match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?:-jp\.?(\d+))?", str(tag).strip(), re.IGNORECASE)
     if not match:
         return None
-    return tuple(int(part or 0) for part in match.groups())
+    major, minor, patch, revision = match.groups()
+    return int(major), int(minor), int(patch or 0), int(revision or 1)
 
 
 def is_newer(tag, current=VERSION):

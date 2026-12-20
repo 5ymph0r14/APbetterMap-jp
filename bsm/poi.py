@@ -11,6 +11,7 @@ import re
 import zlib
 
 from .i18n import ja, ja_name
+from .kibo_attributes import kibo_matches
 from .mapdata import NATIVE, ROOT, SIZE
 
 FILES = {"xysg": "tc-100000.js", "fls": "tc-101000.js", "xll": "tc-200000.js"}
@@ -79,10 +80,25 @@ class Point:
     category: str
     x: float
     y: float
+    pets: tuple = ()  # 捕獲可能キボのポイントに出現するキボの petId
 
 
 def enabled(category, filters):
     return filters.get(category, CATEGORIES.get(category, FALLBACK)[2])
+
+
+def shown(point, filters, kibo_filter=None):
+    """カテゴリの表示設定とキボの属性フィルタの両方を満たすか。"""
+    return enabled(point.category, filters) and kibo_matches(point, kibo_filter)
+
+
+def capture_pets(point):
+    capture = point.get("capture")
+    entries = capture.get("entries") if isinstance(capture, dict) else None
+    if not isinstance(entries, list):
+        return ()
+    return tuple(dict.fromkeys(str(entry["petId"]) for entry in entries
+                               if isinstance(entry, dict) and type(entry.get("petId")) in (str, int)))
 
 
 def decode(path):
@@ -156,7 +172,7 @@ class POIIndex:
                 continue
             points.append(Point(str(p["id"]), ja_name(p.get("displayName") or p["categoryLabel"]),
                                 point_category(p), p["map"]["lng"] + offset,
-                                height - p["map"]["lat"] + offset))
+                                height - p["map"]["lat"] + offset, capture_pets(p)))
         return cls(points)
 
     def search(self, query):
@@ -164,7 +180,7 @@ class POIIndex:
         return (p for p, name, label in self.search_text if query in name or query in label)
 
     def visible(self, center, zoom, width, height, filters, done, hide_done, extras=(), selected=None,
-                allowed_ids=None):
+                allowed_ids=None, kibo_filter=None):
         x, y = center
         dx, dy = (width/2+12)/zoom, (height/2+12)/zoom
         candidates = list(extras)
@@ -181,7 +197,7 @@ class POIIndex:
                 # 搜索筛选时缩小也保留（防重叠格子仍限制密度），方便一眼看全图分布。
                 if p.id not in allowed_ids or (hide_done and p.id in done and p != selected):
                     continue
-            elif p != selected and (not enabled(p.category, filters)
+            elif p != selected and (not shown(p, filters, kibo_filter)
                                     or (hide_done and p.id in done) or (zoom < .25 and not landmark)):
                 continue
             # 排序只看固定优先级，不看离视图中心多远：移动时显示哪些点保持稳定，不会闪。
@@ -201,7 +217,7 @@ class POIIndex:
                     break
         return result
 
-    def nearby(self, x, y, filters, done, limit=10):
+    def nearby(self, x, y, filters, done, limit=10, kibo_filter=None):
         # Visit cells in order of their minimum possible distance from the origin.
         def lower_bound(cell):
             gx, gy = (v*CELL for v in cell)
@@ -215,7 +231,7 @@ class POIIndex:
             if len(best) == limit and bound > best[-1][0]:
                 break
             candidates = ((math.hypot(p.x-x, p.y-y)**2, p.id, p) for p in self.grid[cell]
-                          if p.id not in done and enabled(p.category, filters))
+                          if p.id not in done and shown(p, filters, kibo_filter))
             best = heapq.nsmallest(limit, (*best, *candidates), key=lambda entry: entry[:2])
         return [(p, math.sqrt(d), direction(p.x-x, p.y-y)) for d, _, p in best]
 

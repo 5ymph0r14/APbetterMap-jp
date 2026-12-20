@@ -103,6 +103,20 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(update.is_newer("v1.2.9", "1.3.0"))
         self.assertFalse(update.is_newer("nightly", "1.3.0"))
 
+    def test_japanese_revision_compare(self):
+        self.assertEqual(update.parse_version("v1.8.1"), (1, 8, 1, 1))
+        self.assertEqual(update.parse_version("v1.8.1-jp2"), (1, 8, 1, 2))
+        self.assertEqual(update.parse_version("1.8.1-jp.2"), update.parse_version("V1.8.1-JP2"))
+        self.assertTrue(update.is_newer("v1.8.1-jp2", "1.8.1"))
+        self.assertTrue(update.is_newer("v1.8.1-jp10", "1.8.1-jp9"))
+        self.assertTrue(update.is_newer("v1.8.2", "1.8.1-jp5"))
+        self.assertTrue(update.is_newer("v1.9-jp1", "1.8.1-jp3"))
+        self.assertFalse(update.is_newer("v1.8.1-jp1", "1.8.1"))
+        self.assertFalse(update.is_newer("v1.8.1", "1.8.1-jp2"))
+        self.assertFalse(update.is_newer("v1.8.1-jp2", "1.8.1-jp2"))
+        for broken in ("v1.8.1-jp", "v1.8.1-beta", "v1.8.1-jp2-rc", "v1.8.1.1"):
+            self.assertIsNone(update.parse_version(broken), broken)
+
     def test_latest_release_parsing(self):
         info = update.latest_release(opener=fake_opener(RELEASE, b""))
         self.assertEqual(info["tag"], "v9.9.9")
