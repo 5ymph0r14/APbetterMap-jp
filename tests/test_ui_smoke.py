@@ -108,7 +108,7 @@ class UISmokeTests(unittest.TestCase):
                            for row in child.winfo_children() for widget in row.winfo_children()))
         message = next(widget for row in card.winfo_children()
                        for widget in row.winfo_children() if isinstance(widget, tk.Text))
-        for text in ("更新内容", "残っている可能性のある問題", "実機での検証待ち", "697437136"):
+        for text in ("GitHub Issues", "更新内容", "ご利用にあたって", "残っている可能性のある問題"):
             self.assertIn(text, message.get("1.0", "end"))
         actions = next(row for row in card.winfo_children()
                        if any(isinstance(widget, ui.ttk.Checkbutton) for widget in row.winfo_children()))

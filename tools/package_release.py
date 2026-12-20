@@ -1,7 +1,7 @@
 """PyInstaller の出力（dist/APbetterMap）から配布用 zip を作る。
 
 許可したファイルだけを入れる（data/・config.json・logs/・maps/ などの個人データやマップ素材は入れない）。
-出力：.release/APbetterMap-jp-v<バージョン>-win64.zip と .release/SHA256SUMS.txt
+出力：.release/APbetterMap-v<バージョン>-win64.zip（例：APbetterMap-v1.8.1-jp2-win64.zip） と .release/SHA256SUMS.txt
 使い方：
     pyinstaller --noconfirm APbetterMap-jp.spec
     python tools/package_release.py
@@ -18,7 +18,7 @@ from bsm.version import VERSION  # noqa: E402
 SOURCE = ROOT / "dist" / "APbetterMap"
 OUTPUT = ROOT / ".release"
 TOP = "APbetterMap-jp"
-FILENAME = f"APbetterMap-jp-v{VERSION}-win64.zip"
+FILENAME = f"APbetterMap-v{VERSION}-win64.zip"
 # exe と同じフォルダーに置く文書（リポジトリから入れる）
 DOCUMENTS = ["README.md", "README-ORIGIN.md", "THIRD-PARTY-NOTICES.md"]
 # _internal 内に必ず入っているべきもの（ビルド設定の漏れを検出する）
