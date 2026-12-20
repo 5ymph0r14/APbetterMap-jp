@@ -88,6 +88,9 @@ DONE_RADIUS_METERS = 20
 DONE_UNDO_SECONDS = 10
 DONE_FEEDBACK_MS = 2000
 AUTO_DONE_LABEL = "探索済み自動化（宝箱/謎解き/星の律動）"
+# 毎日リポップしうる宝箱（「宝箱の出現候補」）。探索済みをまとめて解除できるようにする
+REPOP_CHEST_CATEGORY = "宝箱刷新候选"
+REPOP_CHEST_CLEAR_LABEL = "リポップ宝箱の探索状態をクリア"
 SPECIAL_KIBO_MESSAGE = "近くに特殊キボがいます"
 SPECIAL_KIBO_NOTICE_SECONDS = 6
 ALERT_SOUND_LIMIT = 5 * 1024 * 1024
@@ -475,6 +478,8 @@ class MapWindow:
         self.game_icons_button = Pill(layer_actions, self.toggle_game_icons, "ゲームアイコン", compact=True)
         self.game_icons_button.pack(side="left")
         self.add_auto_done_button(self.layers).pack(anchor="w", pady=(0, px(4)))
+        Pill(self.layers, self.clear_repop_chests, REPOP_CHEST_CLEAR_LABEL, compact=True).pack(
+            anchor="w", pady=(0, px(4)))
         self.game_icons_button.update_label("ゲームアイコン", self.store.data["game_icons"])
         self.restore_hidden_button = Pill(region_actions, self.restore_hidden_points, compact=True)
         self.filters = DarkList(self.layers, self.click_filter, self.pin_image)
@@ -2039,6 +2044,32 @@ class MapWindow:
             self.cancel_done_feedback()
             self.status.set(f"消去しました：{len(done)} 件の完了記録（Ctrl+Z で元に戻せます）")
             self.canvas.focus_set()
+
+    def clear_repop_chests(self):
+        """全マップの「宝箱の出現候補」だけ、探索済みを解除する（確認・元に戻すはなし）。"""
+        targets = {}
+        for region, index in self.source_pois.items():
+            ids = {p.id for p in index.points if p.category == REPOP_CHEST_CATEGORY} & self.store.done(region)
+            if ids:
+                targets[region] = ids
+        total = sum(len(ids) for ids in targets.values())
+        if not total:
+            self.status.set("探索済みのリポップ宝箱はありません")
+            return
+        previous = {region: self.store.done(region) for region in targets}
+        for region, ids in targets.items():
+            self.store.replace_done(region, previous[region] - ids)
+        try:
+            self.store.save()
+        except OSError as error:
+            for region, ids in previous.items():
+                self.store.replace_done(region, ids)
+            self.tracking_notice(f"保存に失敗：{error}")
+            return
+        self.last_hotkey_mark = None
+        self.last_nearby = float("-inf")
+        self.refresh_completion(False)
+        self.status.set(f"リポップ宝箱 {total} 件の探索済みを解除しました")
 
     def update_undo_button(self):
         if self.undo_stack:
