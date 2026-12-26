@@ -11,14 +11,16 @@ import cv2
 import numpy as np
 
 # 日本語クライアントでは「異彩」と表示される。記録用のキーは中国語（异色/星彩）のまま。
-PREFIX_PATTERN = re.compile(r"(异色|異彩|异彩|星彩)([\u30a0-\u30ff\u4e00-\u9fff]{1,10})?")
+# 日本語版は「星彩のアルマロ」のように「の」が入る（中国語版は「星彩阿尔玛洛」）
+PREFIX_PATTERN = re.compile(r"(异色|異彩|异彩|星彩)(の)?([\u30a0-\u30ff\u4e00-\u9fff]{1,10})?")
 PREFIX_KEYS = {"異彩": "异色", "异彩": "异色"}
 CATCH_KEYWORDS = ("放生", "小屋", "点击空白", "空白区域", "查看详情", "家园",
                   "お別れ", "詳細確認", "空白部分", "をタップ")
 NON_CATCH_BOT_KEYWORDS = ("奇波小屋", "奇波喂食", "整理", "总评", "拖拽", "喂食", "星识", "战斗信息", "基础信息", "潜能",
                           # 日本語クライアント（キボ小屋・キボ餌やり画面）。捕獲結果画面にも「お別れ」「小屋」があるので単独では使わない
                           "キボ小屋", "餌やり", "総合評価", "ドラッグ", "長押し", "戦闘情報", "基本情報", "潜在能力", "星識")
-NON_CATCH_HEADER_KEYWORDS = ("奇波小屋", "奇波喂食", "小屋", "喂食", "キボ小屋", "キボ餌やり", "餌やり")
+# 「設備管理」：農園の設備メニュー。背景が白く、中央下の芝生の緑を得点バーと誤認するため除外する
+NON_CATCH_HEADER_KEYWORDS = ("奇波小屋", "奇波喂食", "小屋", "喂食", "キボ小屋", "キボ餌やり", "餌やり", "設備管理")
 
 
 # 文字認識の言語。日本語版のゲーム画面を読むため ja-JP にしている（元の中国語版は zh-Hans-CN）。
@@ -337,7 +339,12 @@ def analyze_catch_frame(frame_bgr, ocr_fn=None, *, enhance=None):
         tl_text = ocr(_enhance_white_text(tl))
         match = PREFIX_PATTERN.search(tl_text)
     prefix = PREFIX_KEYS.get(match.group(1), match.group(1)) if match else ""
-    name = f"{prefix}{match.group(2) or ''}" if match else ""
+    if not match:
+        name = ""
+    elif match.group(2):  # 日本語版：画面の表記のまま「異彩のピカリン」として記録する
+        name = f"{'異彩' if match.group(1) == '异彩' else match.group(1)}の{match.group(3) or ''}"
+    else:
+        name = f"{prefix}{match.group(3) or ''}"
     shiny = detect_rainbow_talent(frame_bgr)
 
     if not has_bot_text and not (prefix or shiny):

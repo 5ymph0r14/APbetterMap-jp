@@ -11,7 +11,10 @@ class JapaneseCatchTextTests(unittest.TestCase):
         match = PREFIX_PATTERN.search("73/90異彩ピカリン")
         self.assertEqual(match.group(1), "異彩")
         self.assertEqual(PREFIX_KEYS.get(match.group(1), match.group(1)), "异色")
-        self.assertEqual(match.group(2), "ピカリン")
+        self.assertEqual(match.group(3), "ピカリン")
+        named = PREFIX_PATTERN.search("74/90星彩のアルマロ")
+        self.assertEqual((named.group(1), named.group(2), named.group(3)), ("星彩", "の", "アルマロ"))
+        self.assertEqual(PREFIX_PATTERN.search("异色阿尔玛洛").group(3), "阿尔玛洛")
         self.assertEqual(PREFIX_PATTERN.search("星彩ピカリン").group(1), "星彩")
 
     def test_japanese_bottom_buttons_are_catch_keywords(self):
@@ -21,7 +24,7 @@ class JapaneseCatchTextTests(unittest.TestCase):
     def test_japanese_hut_and_feeding_screens_are_excluded(self):
         hut_bottom = "キボを長押しするとドラッグして位置を変更できる20キボ小屋総合評価お別れ整理"
         self.assertTrue(any(k in hut_bottom for k in NON_CATCH_BOT_KEYWORDS))
-        for header in ("キボ小屋", "キボ餌やり"):
+        for header in ("キボ小屋", "キボ餌やり", "設備管理"):
             self.assertTrue(any(k in header for k in NON_CATCH_HEADER_KEYWORDS), header)
 
     def test_japanese_catch_bottom_is_not_excluded(self):
