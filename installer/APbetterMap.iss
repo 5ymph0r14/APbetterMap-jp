@@ -65,14 +65,22 @@ Name: "{autodesktop}\APbetterMap 日本語版"; Filename: "{app}\APbetterMap.exe
 
 [Run]
 Filename: "{app}\APbetterMap.exe"; Description: "APbetterMap 日本語版を今すぐ起動"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; アプリ内アップデートでの上書きインストール後に起動し直す（/RELAUNCH=1 のとき）
+Filename: "{app}\APbetterMap.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: Relaunch
 
 [UninstallDelete]
 ; 运行时生成的缓存和日志总是删除；进度（data\、config.json）卸载时询问
 Type: filesandordirs; Name: "{app}\maps\cache"
 Type: filesandordirs; Name: "{app}\maps\tiles\xll"
 Type: filesandordirs; Name: "{app}\logs"
+Type: filesandordirs; Name: "{app}\.apb-update"
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
