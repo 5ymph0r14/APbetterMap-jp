@@ -186,6 +186,10 @@ def cloud_page(title):
 
 
 CLOUD_GAME_URL = "https://azurpromilia.manjuu.com/cloudgame"
+# ブラウザ版クラウドゲーム（中国版のみ）のタブを自動でゲーム画面として扱うか。
+# 日本ではクラウド版が提供されていないため、日本語版では無効にしている。
+# 任意のウィンドウを「ゲームウィンドウを手動で選択」で選ぶ機能はそのまま使える。
+AUTO_CLOUD_PAGE = False
 # 官方网页云游戏的标签页标题就是「云·蓝色星原」（浏览器会在后面加自己的名字）。
 # 只认开头，搜索结果、视频、攻略页都不会被当成游戏。
 CLOUD_GAME_TITLE = re.compile(r"云\s*[·•・‧]\s*(?:蓝色星原|azur[\s_-]*promilia)")
@@ -648,7 +652,7 @@ class Capture:
         if now >= self.next_find:
             self.hwnd = find_game(preference)
             self.auto_cloud = None
-            if self.hwnd is None:
+            if self.hwnd is None and AUTO_CLOUD_PAGE:
                 self.hwnd = self.auto_cloud = find_cloud_page()
             self.next_find = now + 1
         cloud = bool(self.hwnd and (self.hwnd == self.auto_cloud or (

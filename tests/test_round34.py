@@ -52,7 +52,7 @@ class RouteShareTests(unittest.TestCase):
     def test_empty_export_and_round_trip(self):
         self.window.export_route()
         self.save_dialog.assert_not_called()
-        self.assertIn("没有", self.notice())
+        self.assertIn("ありません", self.notice())
         expected = [stroke("保留编号"), stroke("second", 30)]
         self.window.drawings().extend(expected)
         self.window.drawings("fls").append(stroke("other map"))
@@ -60,7 +60,7 @@ class RouteShareTests(unittest.TestCase):
         self.window.store.add_marker("xysg", "私有标记", 10, 20)
         self.window.export_route()
         self.assertEqual(self.save_dialog.call_args.kwargs["initialfile"],
-                         f"{REGIONS['xysg']}路线.apbroute.json")
+                         f"{REGIONS['xysg']}ルート.apbroute.json")
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
                          {"app": "APbetterMap", "kind": "route", "version": 2,
                           "region": "xysg", "name": "", "author": "", "strokes": expected})

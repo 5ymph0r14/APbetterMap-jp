@@ -107,7 +107,7 @@ class Round49Tests(unittest.TestCase):
         window.poll_lan(10)
         self.assertEqual(window.lan_retry_at, 10.5)
         self.assertIs(window.lan_stopping, server)
-        self.assertIn("\u6b63\u5728\u91cd\u65b0\u542f\u52a8", window.lan_status.set.call_args.args[0])
+        self.assertIn("再起動しています", window.lan_status.set.call_args.args[0])
         window.poll_lan(10.5)
         window.start_lan.assert_called_once_with(show_card=True)
 
@@ -159,7 +159,7 @@ class Round49Tests(unittest.TestCase):
         category = "\u4f20\u9001\u70b9"
         window.lan.publish_pois("xysg", [Point("p", "p", category, 0, 0)], {category: False}, set())
         self.assertTrue(window.lan.poi_payload("xysg")["filtered"])
-        self.assertIn("\u6309\u7535\u8111\u7aef\u7b5b\u9009\u663e\u793a", PAGE.read_text(encoding="utf8"))
+        self.assertIn("PC 側の絞り込みで表示中", PAGE.read_text(encoding="utf8"))
 
     def test_p6_heartbeat_uses_monotonic_elapsed_time(self):
         page = PAGE.read_text(encoding="utf8")

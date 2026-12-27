@@ -34,6 +34,17 @@ def browser_frame():
 
 
 class CloudWebTests(unittest.TestCase):
+    def setUp(self):
+        # 日本語版では自動判定を無効にしている（capture.AUTO_CLOUD_PAGE）。本家の処理自体は有効にして確かめる。
+        self.enterContext(patch.object(capture, "AUTO_CLOUD_PAGE", True))
+
+    def test_japanese_edition_does_not_pick_the_cloud_tab_by_itself(self):
+        with patch.object(capture, "AUTO_CLOUD_PAGE", False):
+            source, image, state = self.run_capture({1: PAGE})
+        self.assertIsNone(image)
+        self.assertEqual(state, "ゲームが見つかりません")
+        self.assertFalse(source.cloud)
+
     def test_only_the_game_tab_is_recognised(self):
         for title in ("云·蓝色星原 - Google Chrome", "云·蓝色星原 — Mozilla Firefox",
                       "云·蓝色星原 和另外 3 个页面 - 个人 - Microsoft​ Edge"):
@@ -80,7 +91,7 @@ class CloudWebTests(unittest.TestCase):
                 self.assertIsNone(source.grab(now)[1])
                 self.assertIs(source.circle, circle)
         with mock_windows({1: NEWS}, front=1):  # 切到别的标签页
-            self.assertEqual(source.grab(9)[1], "未找到游戏")
+            self.assertEqual(source.grab(9)[1], "ゲームが見つかりません")
 
     def test_native_client_wins(self):
         with mock_windows({1: PAGE, 2: NATIVE}):
@@ -93,7 +104,7 @@ class CloudWebTests(unittest.TestCase):
 
     def test_overlay_on_the_minimap_is_not_calibrated(self):
         source, _, state = self.run_capture({1: PAGE}, overlay=(230, 130, 200, 200))
-        self.assertEqual(state, "小地图不可见")
+        self.assertEqual(state, "ミニマップが見えません")
 
     def test_mask_overlay_returns_frame_with_hidden_part_blank(self):
         source = capture.Capture.__new__(capture.Capture)

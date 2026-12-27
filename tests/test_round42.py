@@ -94,7 +94,7 @@ class WindowPickerTests(unittest.TestCase):
                 return [rows.itemcget(item, "text") for item in rows.find_all() if rows.type(item) == "text"]
 
             self.assertIn("現在", labels())
-            self.assertIn("chrome.exe · 1280×720 · 网页", labels())
+            self.assertIn("chrome.exe · 1280×720 · ブラウザ", labels())
             self.assertNotIn("新闻", labels())
             window.toggle_other_game_windows()
             root.update_idletasks()
