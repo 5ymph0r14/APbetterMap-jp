@@ -46,6 +46,7 @@ from .store import (DRAW_COLORS, MAIN_OPACITY_MAX, MAIN_OPACITY_MIN, MAIN_OPACIT
                     shown_saved_routes, toggle_saved_route, write_marker_file)
 from .drawing import new_stroke
 from .theme import C, apply_theme, dark_title, recolor, set_noactivate, set_palette
+from .update_card import UpdateCard
 from .version import VERSION
 from . import widgets
 from .widgets import (DarkList, Pill, Row, SearchField, Segmented, StatusChip, layer_groups, rounded,
@@ -183,7 +184,8 @@ class MapWindow:
         self.fix = self.heading = self.selected = None
         self.trail = deque(maxlen=35)
         self.undo_stack = deque(maxlen=30)  # (区域, 点位 id 或 None, 原完成状态或批量快照)
-        self.update_events = __import__("queue").SimpleQueue()
+        self.closed = False
+        self.update_card = UpdateCard(self)
         self.center = (SIZE/2, SIZE/2)
         self.drag_origin = self.preview_zoom = None
         self.follow = True
@@ -371,8 +373,7 @@ class MapWindow:
         qualifier.pack(side="right", before=self.status_label)
         self.update_link = tk.Label(status_bar, bg=C.STATUS, fg=C.ACCENT, cursor="hand2",
                                     font=("Yu Gothic UI", 9, "underline"))
-        self.update_page = None
-        self.update_link.bind("<Button-1>", lambda _: self.update_page and webbrowser.open(self.update_page))
+        self.update_link.bind("<Button-1>", lambda _: self.update_card.open())
         self.assets_offer = Pill(status_bar, self.place_assets_card, "ポイントをダウンロード", compact=True,
                                  background=C.STATUS)
 
@@ -649,8 +650,8 @@ class MapWindow:
         ttk.Label(tab, text="マイルート", font=("Yu Gothic UI", 10, "bold")).pack(anchor="w")
         self.my_routes_info = ttk.Label(tab, style="Muted.TLabel", wraplength=px(250))
         self.my_routes_info.pack(anchor="w", pady=(0, 4))
-        for buttons in (((self.toggle_draw_mode, "線を描く / 編集"), (self.import_route, "ルートをインポート"),
-                         (self.export_route, "ルートをエクスポート")),
+        for buttons in (((self.toggle_draw_mode, "線を描く / 編集"), (self.import_route, "インポート"),
+                         (self.export_route, "エクスポート")),
                         ((self.copy_route_share_code, "共有コードをコピー"), (self.paste_route_share_code, "共有コードを貼り付け"))):
             row = ttk.Frame(tab)
             row.pack(fill="x", pady=(0, 4))
@@ -659,7 +660,7 @@ class MapWindow:
                 button.pack(side="left", padx=(0, px(4)))
                 if label == "線を描く / 編集":
                     self.route_draw_button = button
-        ttk.Label(tab, text="短いルートは共有コードをコピー、長いルートは「ルートをエクスポート」を使ってください",
+        ttk.Label(tab, text="短いルートは共有コードをコピー、長いルートは「エクスポート」を使ってください",
                   style="Muted.TLabel", wraplength=px(250)).pack(anchor="w", pady=(0, 8))
         saved_head = self.saved_head = ttk.Frame(tab)
         saved_head.pack(fill="x")
@@ -854,7 +855,7 @@ class MapWindow:
             return
         self.saved_ui_key = key
         self.saved_info.configure(
-            text=f"このマップ：{len(entries)} 件、名前をクリックすると重ねて表示します" if entries
+            text=f"このマップ：{len(entries)} 件\n名前をクリックすると重ねて表示します" if entries
             else "ルートを描いたら「現在のルートを保存」を押すと、いつでも表示・共有・読み込んで編集できます")
         for widget in self.saved_rows.winfo_children():
             widget.destroy()
@@ -2417,14 +2418,17 @@ class MapWindow:
             self.announcement_card.lift()
             return
         card = self.announcement_card = ttk.Frame(self.canvas, padding=(px(14), px(10)), relief="solid")
-        ttk.Label(card, text=f"最新のお知らせ · v{VERSION}",
-                  font=("Yu Gothic UI", 11, "bold")).pack(anchor="w")
+        title = ttk.Frame(card)
+        title.pack(fill="x")
+        ttk.Label(title, text=f"最新のお知らせ · v{VERSION}",
+                  font=("Yu Gothic UI", 11, "bold")).pack(side="left")
+        Pill(title, lambda: (close(), self.update_card.open()), "更新を確認", compact=True).pack(side="right")
         actions = ttk.Frame(card)
         actions.pack(side="bottom", fill="x")
         content = ttk.Frame(card)
         content.pack(fill="both", expand=True, pady=(px(8), px(10)))
         scroll = ttk.Scrollbar(content, orient="vertical")
-        message = tk.Text(content, height=9, width=1, wrap="word", borderwidth=0,
+        message = self.announcement_text = tk.Text(content, height=16, width=1, wrap="char", borderwidth=0,
                           bg=C.CARD_ELEVATED, fg=C.TEXT, font=widgets.FONT,
                           padx=px(6), pady=px(4), yscrollcommand=scroll.set)
         scroll.configure(command=message.yview)
@@ -2439,9 +2443,9 @@ class MapWindow:
 
         for widget in (card, content, message, scroll, actions):
             widget.bind("<MouseWheel>", scroll_announcement)
-        message.tag_configure("group", font=("Yu Gothic UI", 15, "bold"), foreground=C.ACCENT,
+        message.tag_configure("group", font=("Yu Gothic UI", 15, "bold"),
                               spacing1=px(2), spacing3=px(2))
-        message.tag_configure("group_hint", foreground=C.MUTED)
+        self.color_announcement()
         message.tag_configure("heading", font=("Yu Gothic UI", 10, "bold"), spacing1=px(4))
         message.insert("end", "不具合の報告先：日本語版 GitHub Issues\n", "group")
         message.insert("end", "日本語化や日本語版独自の機能（文字認識の日本語対応、属性フィルタ、リポップ宝箱のクリアなど）の不具合は、"
@@ -2451,20 +2455,21 @@ class MapWindow:
                        "group_hint")
         for heading, lines in (
                 ("更新内容", (
-                    "日本語版のゲーム画面の文字認識に対応しました：歩行・騎乗の判定、捕獲結果の判定（輝き・異彩・星彩）、"
-                    "探索済み自動化（宝箱・謎解き・星の律動・読み物）。",
-                    "表示タブに「属性フィルタ」を追加しました。「捕獲可能キボ」を属性（火・風・地・木・氷・水・雷・光・闇）で絞り込めます。"
-                    "2属性のキボは、どちらかの属性が一致すれば表示します。「単一属性のみ表示」を選ぶと、2属性のキボは表示しません。",
-                    "表示タブに「リポップ宝箱の探索状態をクリア」を追加しました。全マップの「宝箱の出現候補」の探索済みだけを、まとめて解除します。",
-                    "新バージョンの確認が、日本語版のバージョン表記（例：1.8.1-jp2）に対応しました。")),
+                    "元の中国語版 v1.9.0 の変更を取り込みました：オーバーレイを表示したままでも捕獲結果を判定できるようになりました"
+                    "（「キャプチャから隠す」をオンにする必要はなくなりました）。オーバーレイの「探索済み」の通知が下のほうに出るようになり、"
+                    "中央のポイントが隠れなくなりました。",
+                    "元の中国語版 v1.9.0 にはブラウザ版クラウドゲーム（中国版のみ）への対応も含まれていますが、日本ではクラウド版が提供されていないため、"
+                    "日本語版では無効にしています（自動で認識せず、「ウェブ版クラウドゲームを開く」ボタンも表示しません）。",
+                    "アプリ内アップデートに対応しました。新しいバージョンがあるとステータスバーに通知が出て、「アップデート」カードから"
+                    "ダウンロードとインストールができます。ダウンロード元は日本語版の GitHub リリースだけで、進捗・設定・マップはそのまま残ります。",
+                    "異彩・星彩のキボの名前を「星彩のアルマロ」のように記録するようにしました（これまでは「星彩」だけになっていました）。",
+                    "農園の「設備管理」の画面を、捕獲結果として誤って記録しないようにしました。")),
                 ("ご利用にあたって", (
-                    "文字認識を使うには、Windows に日本語の「光学式文字認識」が入っている必要があります。"
-                    "「設定 → 時刻と言語 → 言語と地域」の、日本語の言語オプションから追加できます。",
-                    "ミニマップのオーバーレイを表示したまま捕獲結果を判定させるには、オーバーレイの設定で「キャプチャから隠す」をオンにしてください。"
-                    "オフのままだと捕獲結果は判定されません。",
+                    "文字認識には Windows の日本語 OCR を使います。日本語環境の Windows には通常入っています。"
+                    "動かない場合は、リリースページの手順でインストールしてください。",
                     "開けても星識の経験値がもらえない宝箱（宝箱の出現候補など）は、探索済み自動化の対象外です。")),
                 ("残っている可能性のある問題", (
-                    "一部のブラウザ版クラウドゲームや、排他的フルスクリーンでは、まだ測定できない場合があります。",
+                    "排他的フルスクリーンでは測定できません。ウィンドウモードかボーダーレスで起動してください。",
                     "捕獲結果の文字認識、宝箱の探索済み自動化、特殊キボ通知は、エフェクトや遮蔽物があると検出漏れが起こる場合があります。",
                     "背景が明るい場面などでは、日本語の文字の読み取りに失敗することがあります。"))):
             message.insert("end", heading + "\n", "heading")
@@ -2488,6 +2493,10 @@ class MapWindow:
         Pill(actions, close, "OK", compact=True).pack(side="right")
         Pill(actions, lambda: (close(), self.start_tour()), "ガイド", compact=True).pack(side="right", padx=px(4))
         self.place_announcement()
+
+    def color_announcement(self):
+        self.announcement_text.tag_configure("group", foreground=C.ACCENT)
+        self.announcement_text.tag_configure("group_hint", foreground=C.MUTED)
 
     def place_announcement(self):
         card = self.announcement_card
@@ -2562,29 +2571,11 @@ class MapWindow:
             if perf_counter() < deadline:
                 self.startup_guard_timer = self.root.after(30, guard)
         guard()
-        self.update_timer = self.root.after(8000, self.start_update_check)
+        self.update_timer = self.root.after(8000, self.update_card.startup)
 
-    def start_update_check(self):
-        def check():
-            from .update import is_newer, latest_release
-            try:
-                release = latest_release()
-            except Exception:  # noqa: BLE001 — 没网或 GitHub 不可用时静默跳过
-                logging.info("新バージョンの確認に失敗しました", exc_info=True)
-                return
-            if is_newer(release["tag"]):
-                self.update_events.put(release)
-
-        Thread(target=check, daemon=True, name="新バージョンを確認").start()
-
-    def poll_update(self):
-        try:
-            release = self.update_events.get_nowait()
-        except Exception:  # noqa: BLE001 — 队列为空
-            return
-        self.update_page = release["page"]
-        self.update_link.configure(text=f"🆕 新バージョン {release['tag']} があります。クリックしてダウンロード")
-        self.update_link.pack(side="right", padx=(0, 6))
+    def show_update_link(self, text):
+        self.update_link.configure(text=text)
+        self.update_link.pack(side="right", padx=(0, 6), before=self.status_label)
 
     def show_loading(self, text):
         """地图中央的加载卡片：首次打开生成缓存时让人知道软件在干什么。"""
@@ -2709,6 +2700,8 @@ class MapWindow:
         self.schedule_save()
         self.scale_key = None
         self.map_cache = None
+        if getattr(self, "announcement_card", None) is not None:
+            self.color_announcement()  # 文字标签的颜色不在 recolor 的范围里
         self.marker_view = None  # 让比例尺等覆盖层按新主题重画
         self.request_draw()
 
@@ -2894,6 +2887,7 @@ class MapWindow:
 
     def close_floating_card(self, _=None):
         cards = (
+            (self.update_card.card, self.update_card.close),
             (self.game_window_card, self.close_game_window_card),
             (self.minimap_picker, self.close_minimap_picker),
             (getattr(self, "tour_card", None), self.skip_tour),
@@ -2940,6 +2934,7 @@ class MapWindow:
             self.place_announcement()
         if getattr(self, "quick_card_open", None):
             self.place_quick_card(self.quick_cards[self.quick_card_open])
+        self.update_card.place()
         if self.route_share_card is not None:
             self.place_route_share_card()
         if getattr(self, "completed_share_card", None):
@@ -3145,7 +3140,7 @@ class MapWindow:
                 button = self.add_hotkey_button(line, key, background=C.CARD_ELEVATED)
                 button.pack(side="right")
                 text(line, title, reserve=button.winfo_reqwidth()).pack(side="left")
-                text(card, variable=notice, muted=True).pack(anchor="w")
+                self.show_when_filled(text(card, variable=notice, muted=True), notice, line)
             text(card, "メインウィンドウでポイントを選択してスペースキーを押しても完了にできます", muted=True).pack(anchor="w", pady=(6, 0))
             self.add_auto_done_button(card, C.CARD_ELEVATED).pack(anchor="w", pady=(6, 0))
             tk.Frame(card, height=1, bg=C.BORDER).pack(fill="x", pady=(px(10), px(6)))
@@ -3159,6 +3154,19 @@ class MapWindow:
             Pill(line, done(self.reset_minimap_calibration), "自動認識に戻す", compact=True,
                  background=C.CARD_ELEVATED).pack(side="left", padx=px(4))
         return card
+
+    @staticmethod
+    def show_when_filled(label, variable, after):
+        """没有提示文字时不占一行空白。"""
+        def update(*_):
+            if variable.get():
+                label.pack(anchor="w", after=after)
+            else:
+                label.pack_forget()
+
+        trace = variable.trace_add("write", update)
+        label.bind("<Destroy>", lambda _: variable.trace_remove("write", trace))
+        update()
 
     def open_overlay_card(self):
         """只打开设置卡片（不再顺手切换开关）；卡片开着时悬浮窗作为预览一直显示。"""
@@ -4568,7 +4576,7 @@ class MapWindow:
                 self.refresh_routes_ui()
             self.poll_overlay(now)
             self.poll_lan(now)
-            self.poll_update()
+            self.update_card.poll()
             self.poll_migration()
             if (self.migration_card is not None and not self.migration_card_manual
                     and self.store.has_progress()):
@@ -5320,6 +5328,7 @@ class MapWindow:
                   "zoom": round(self.zoom, 4), "region": self.choice, "last_region": self.region})
         except OSError:
             logging.exception("設定の保存に失敗しました")
+        self.closed = True
         self.worker.stop.set()
         self.worker.cancel_asset_download()
         self.root.destroy()

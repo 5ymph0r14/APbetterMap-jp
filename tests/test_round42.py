@@ -46,6 +46,7 @@ class WindowPickerTests(unittest.TestCase):
             self.assertEqual([row[0] for row in likely], [1])
             self.assertEqual([row[0] for row in other], [2, 9])
             self.assertIsNone(capture.find_game())
+            self.assertEqual(capture.find_cloud_page(), 1)
             self.assertEqual(capture.find_game(PREFERENCE), 1)
         with mock_windows({2: WINDOWS[2]}):
             self.assertEqual(capture.find_game(PREFERENCE), 2)
@@ -93,7 +94,7 @@ class WindowPickerTests(unittest.TestCase):
                 return [rows.itemcget(item, "text") for item in rows.find_all() if rows.type(item) == "text"]
 
             self.assertIn("現在", labels())
-            self.assertIn("chrome.exe · 1280×720 · 网页", labels())
+            self.assertIn("chrome.exe · 1280×720 · ブラウザ", labels())
             self.assertNotIn("新闻", labels())
             window.toggle_other_game_windows()
             root.update_idletasks()

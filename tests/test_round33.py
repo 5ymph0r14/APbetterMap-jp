@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from bsm.lan import LanServer
-from bsm.overlay import OverlayWindow
+from bsm.overlay import OverlayWindow, short_tracker_status
 from bsm.poi import POIIndex, Point
 from bsm.store import UserStore, overlay_defaults, sanitize
 from bsm.ui import MapWindow
@@ -104,12 +104,12 @@ class Round33Tests(unittest.TestCase):
         overlay.canvas.itemcget.return_value = ""
         for item in ("border", "status", "status_bg", "keys_text", "keys_bg", "hint", "hint_bg", "grip"):
             setattr(overlay, item, item)
-        for state in ("ゲームが見つかりません", "ミニマップが見えません", "検索中", "未探索エリア", "搜索中（正在检查地图）"):
+        for state in ("ゲームが見つかりません", "ミニマップが見えません", "検索中", "未探索エリア", "検索中（マップを確認しています）"):
             window.update_tracker_status(state, "wait")
             overlay.draw_chrome(300, 300, True, ("", False))
             _, options = next(call for call in overlay.canvas.itemconfigure.call_args_list
                               if call.args == ("status",))
-            self.assertEqual(options["text"], state.split("（")[0][:8])
+            self.assertEqual(options["text"], short_tracker_status(state))  # 日本語版は上限 11 文字（STATUS_TEXT_LIMIT）
             overlay.canvas.reset_mock()
             overlay.draw_chrome(300, 300, True, ("", False))
             overlay.canvas.itemconfigure.assert_not_called()

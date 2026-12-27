@@ -237,6 +237,33 @@ class UISmokeTests(unittest.TestCase):
         window.undo_catch()
         self.assertFalse(window.sweep.today_catches())
 
+    def test_update_card_download_flow(self):
+        window, card = self.win, self.win.update_card
+        info = {"tag": "v99.0.0-jp1", "page": "https://github.com/x",
+                "notes": "### 主な変更点\n- 新しい内容", "github": {"url": "https://github.com/x", "sha256": "0" * 64, "size": 1}}
+        card.kind = "zip"
+        with patch.object(card, "run") as run:
+            card.startup()
+            self.assertEqual(card.state, "checking")
+            card.events.put(("checked", (info, True)))
+            card.poll()
+            self.assertIn("v99.0.0-jp1", window.update_link.cget("text"))
+            card.open()
+            self.assertIn("新しい内容", card.notes.get("1.0", "end"))
+            self.assertFalse(self.pills(card.card, "Mirror酱高速更新"))
+            self.click(card.card, "今すぐ更新")
+            self.assertEqual(card.state, "downloading")
+            card.events.put(("failed", "ダウンロードに失敗しました"))
+            card.poll()
+            self.assertEqual(card.message_label.cget("text"), "ダウンロードに失敗しました")
+            card.events.put(("ready", Path("new.exe")))
+            card.poll()
+            self.assertTrue(self.pills(card.card, "インストールして再起動"))
+        with patch.object(ui, "dark_title"):
+            window.toggle_theme()
+        self.assertEqual(window.close_floating_card(), "break")
+        self.assertIsNone(card.card)
+
     def destroy(self):
         if not self.closed:
             self.root.destroy()
