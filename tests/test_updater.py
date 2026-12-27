@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import zipfile
 
 from bsm import config, update, updater
+from bsm.update_card import UpdateCard
 
 SECRET = "my-secret-cdk"
 
@@ -124,6 +125,20 @@ def package(files):
 
 NEW = {"APbetterMap.exe": "new exe", "_internal/a.dll": "new a", "maps/tiles/1.png": "new tile",
        "maps/tiles/same.png": "same", "说明.txt": "new"}
+
+
+class SettingsTests(unittest.TestCase):
+    def test_settings_carry_over_from_v190(self):
+        secret = updater.protect(SECRET)
+        for settings, expected in (
+                ({}, ("github", False)),
+                ({"mirror_auto": True}, ("github", False)),
+                ({"mirror_cdk": secret, "mirror_auto": True}, ("mirror", True)),
+                ({"mirror_cdk": secret, "mirror_auto": True, "update_source": "github", "update_auto": False},
+                 ("github", False)),
+                ({"update_source": ["bad"], "update_auto": "bad"}, ("github", False))):
+            card = UpdateCard(Mock(settings=settings))
+            self.assertEqual((card.source, card.auto), expected)
 
 
 class InstallTests(unittest.TestCase):

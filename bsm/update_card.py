@@ -1,4 +1,4 @@
-"""「软件更新」卡片：检查、下载、安装，以及 Mirror酱 CDK 设置。
+"""「软件更新」卡片：选更新来源（GitHub / Mirror酱 CDK）、检查、下载、安装。
 
 网络和磁盘操作都在后台线程，结果通过队列交回 Tk 线程（poll 由主窗口轮询）。
 """
@@ -12,9 +12,12 @@ import webbrowser
 from . import config, update, updater, widgets
 from .theme import C
 from .version import VERSION
-from .widgets import Pill, px
+from .widgets import Pill, Segmented, px
 
 FAMILY = "Microsoft YaHei UI"
+SOURCES = {"github": "GitHub（免费）", "mirror": "Mirror酱（CDK）"}
+HINTS = {"github": "免费，不用填任何东西；国内网络可能较慢。",
+         "mirror": "第三方付费下载加速，国内更快。填入 CDK 并保存后即可更新。"}
 
 
 class UpdateCard:
@@ -22,7 +25,11 @@ class UpdateCard:
         self.window = window
         self.kind = updater.install_kind()
         self.cdk = updater.unprotect(window.settings.get("mirror_cdk"))
-        self.auto = window.settings.get("mirror_auto") is True
+        source = window.settings.get("update_source")
+        # v1.9.0 没有来源选项：填过 CDK 的沿用 Mirror酱；那时的自动下载也只对 CDK 生效。
+        self.source = source if source in ("github", "mirror") else "mirror" if self.cdk else "github"
+        auto = window.settings.get("update_auto")
+        self.auto = auto if isinstance(auto, bool) else bool(self.cdk) and window.settings.get("mirror_auto") is True
         self.events = SimpleQueue()
         self.work_lock = Lock()      # 清理旧文件和下载不能同时动临时文件夹
         self.stop = Event()
@@ -48,7 +55,7 @@ class UpdateCard:
         self.state, self.failed = "checking", False
         self.message = "正在检查更新…"
         self.refresh()
-        self.run("检查新版本", self._check, self.cdk, quiet)
+        self.run("检查新版本", self._check, self.cdk if self.source == "mirror" else "", quiet)
 
     def _check(self, cdk, quiet):
         if quiet and self.kind:
@@ -78,12 +85,12 @@ class UpdateCard:
                     fresh = update.mirror_release(cdk, self.kind)
                 except Exception as error:  # noqa: BLE001 — 异常文字里可能有 CDK
                     logging.info("Mirror酱取下载地址失败：%s", type(error).__name__)
-                    raise updater.UpdateError("暂时连不上 Mirror酱，可以改用 GitHub 下载") from None
+                    raise updater.UpdateError("暂时连不上 Mirror酱，可以把更新来源改成 GitHub") from None
                 if fresh["problem"]:
                     raise updater.UpdateError(fresh["problem"])
                 package = fresh["package"] if update.is_newer(fresh["tag"]) else None
             if package is None:
-                raise updater.UpdateError("这个下载源暂时没有新版安装包，请换一个")
+                raise updater.UpdateError("这个更新来源暂时没有新版安装包，请换一个")
             with self.work_lock:
                 path = updater.download(package, self.kind, self._progress, stop)
         except updater.UpdateError as error:
@@ -123,9 +130,9 @@ class UpdateCard:
                 self.message = f"发现新版本 {info['tag']}（当前 v{VERSION}）" if self.newer else f"v{VERSION} 已是最新版本"
                 if self.newer:
                     self.window.show_update_link(f"🆕 有新版本 {info['tag']}，点此更新")
-                    if quiet and self.auto and info["mirror"] and self.kind:
+                    if quiet and self.auto and info[self.source] and self.kind:
                         self.refresh()
-                        self.download("mirror")
+                        self.download(self.source)
                         return
         elif event == "ready":
             self.state, self.ready = "ready", payload
@@ -163,14 +170,38 @@ class UpdateCard:
         if self.state == "idle":
             self.check()
 
+    def remember(self, key, value):
+        self.window.settings[key] = value
+        try:
+            config.save_values(**{key: value})
+        except OSError:
+            logging.warning("保存更新设置失败")  # 关闭软件时会再存一次
+
     def toggle_auto(self):
         self.auto = not self.auto
-        self.window.settings["mirror_auto"] = self.auto
-        try:
-            config.save_values(mirror_auto=self.auto)
-        except OSError:
-            logging.warning("保存自动下载设置失败")  # 关闭软件时会再存一次
+        self.remember("update_auto", self.auto)
         self.refresh()
+
+    def choose_source(self, source):
+        if source == self.source:
+            return
+        self.source = source
+        self.remember("update_source", source)
+        self.check()  # 两个来源的下载包要分别确认
+
+    def recheck(self):
+        if self.source == "mirror" and self.entry.get().strip() != self.cdk:
+            self.save_cdk()  # 粘贴了 CDK 但忘了点保存
+        else:
+            self.check()
+
+    def missing(self):
+        """有新版但当前来源下不了时，告诉玩家原因。"""
+        if self.source == "github":
+            return "暂时没能从 GitHub 取到安装包，请重新检查，或改用 Mirror酱。"
+        if not self.cdk:
+            return "请填写 CDK 并保存，或把更新来源改成 GitHub。"
+        return f"Mirror酱：{self.info['problem'] or '暂时没有这个版本的安装包，请稍后重新检查，或改用 GitHub'}"
 
     # —— 界面 ——
     def open(self):
@@ -186,12 +217,13 @@ class UpdateCard:
         footer = tk.Frame(card, **background)
         footer.pack(side="bottom", fill="x")
         tk.Frame(footer, height=1, bg=C.BORDER).pack(fill="x", pady=(px(12), px(8)))
-        tk.Label(footer, text="Mirror酱 CDK（可选）", fg=C.TEXT, font=(FAMILY, 9, "bold"), **background).pack(anchor="w")
-        self.hint = tk.Label(footer, text="Mirror酱是第三方付费下载加速，国内更快。不填也能用 GitHub 免费更新。",
-                             fg=C.MUTED, font=small, justify="left", **background)
-        self.hint.pack(anchor="w", pady=(0, px(4)))
-        line = tk.Frame(footer, **background)
-        line.pack(fill="x")
+        tk.Label(footer, text="更新来源", fg=C.TEXT, font=(FAMILY, 9, "bold"), **background).pack(anchor="w")
+        self.source_picker = Segmented(footer, SOURCES.items(), self.choose_source, self.source,
+                                       background=C.CARD_ELEVATED, shrink=True)
+        self.source_picker.pack(fill="x", pady=(px(4), 0))
+        self.hint = tk.Label(footer, fg=C.MUTED, font=small, justify="left", **background)
+        self.hint.pack(anchor="w", pady=(px(4), 0))
+        line = self.cdk_line = tk.Frame(footer, **background)
         Pill(line, lambda: webbrowser.open(update.MIRROR_PAGE), "获取 CDK", compact=True,
              background=C.CARD_ELEVATED).pack(side="right", padx=(px(4), 0))
         Pill(line, self.save_cdk, "保存", compact=True, background=C.CARD_ELEVATED).pack(side="right", padx=(px(6), 0))
@@ -228,25 +260,31 @@ class UpdateCard:
             Pill(self.actions, command, text, kind="primary" if primary else "normal",
                  background=C.CARD_ELEVATED).pack(side="left", padx=(0, px(6)))
 
-        problem = (self.info or {}).get("problem")
+        # 检查、下载途中不能换来源，否则结果对不上。
+        self.source_picker.disabled_keys = set() if self.state == "idle" else set(SOURCES) - {self.source}
+        self.source_picker.set(self.source)
+        self.hint.configure(text=HINTS[self.source])
+        self.cdk_line.pack_forget()
+        if self.source == "mirror":
+            self.cdk_line.pack(fill="x", pady=(px(4), 0), before=self.auto_pill)
         if self.state == "ready":
             button("安装并重启", self.install)
         elif self.state == "downloading":
             if not self.stop.is_set():
                 button("取消", self.cancel, primary=False)
         elif self.state == "idle":
-            if self.newer and self.kind:
-                if self.info["mirror"]:
-                    button("Mirror酱高速更新", lambda: self.download("mirror"))
-                if self.info["github"]:
-                    button("从 GitHub 更新", lambda: self.download("github"))
-            if self.newer:
-                button("打开发布页", lambda: webbrowser.open(self.info["page"]))
+            available = self.newer and self.kind and self.info[self.source]
+            if available:
+                button("立即更新", lambda: self.download(self.source))
             else:
-                button("检查更新", self.check, primary=False)
-        if problem and self.cdk and not self.failed:
-            self.message_label.configure(text=f"{self.message}\nMirror酱：{problem}")
-        self.auto_pill.update_label(("● " if self.auto else "○ ") + "有新版时自动下载（需要 CDK）", self.auto)
+                button("重新检查" if self.newer else "检查更新", self.recheck, primary=False)
+            if self.newer:
+                button("打开发布页", lambda: webbrowser.open(self.info["page"]), primary=False)
+                if self.kind and not available and not self.failed:
+                    self.message_label.configure(text=f"{self.message}\n{self.missing()}")
+            elif self.info and self.info["problem"] and not self.failed:
+                self.message_label.configure(text=f"{self.message}\nMirror酱：{self.info['problem']}")
+        self.auto_pill.update_label(("● " if self.auto else "○ ") + "有新版时自动下载，关闭软件时安装", self.auto)
         if self.newer:
             self.notes.configure(state="normal")
             self.notes.delete("1.0", "end")

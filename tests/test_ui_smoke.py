@@ -250,12 +250,18 @@ class UISmokeTests(unittest.TestCase):
             self.assertIn("v99.0.0", window.update_link.cget("text"))
             card.open()
             self.assertIn("新内容", card.notes.get("1.0", "end"))
-            self.assertFalse(self.pills(card.card, "Mirror酱高速更新"))
-            self.click(card.card, "从 GitHub 更新")
+            self.assertEqual((card.source, card.cdk_line.winfo_manager()), ("github", ""))
+            self.click(card.card, "立即更新")
             self.assertEqual((card.state, run.call_args.args[2]), ("downloading", "github"))
             card.events.put(("failed", "下载失败"))
             card.poll()
             self.assertEqual(card.message_label.cget("text"), "下载失败")
+            self.select(card.source_picker, "mirror")
+            self.assertEqual((card.state, card.cdk_line.winfo_manager()), ("checking", "pack"))
+            card.events.put(("checked", (info, False)))
+            card.poll()
+            self.assertFalse(self.pills(card.card, "立即更新"))  # 没有 CDK 不会悄悄改用 GitHub
+            self.assertIn("请填写 CDK", card.message_label.cget("text"))
             card.entry.insert(0, " my-cdk ")
             self.click(card.card, "保存")
             self.assertEqual(card.cdk, "my-cdk")
@@ -273,6 +279,39 @@ class UISmokeTests(unittest.TestCase):
             window.toggle_theme()
         self.assertEqual(window.close_floating_card(), "break")
         self.assertIsNone(card.card)
+
+    def test_update_source_and_auto_download(self):
+        card = self.win.update_card
+        info = {"tag": "v99.0.0", "page": "https://github.com/x", "notes": "", "problem": "", "mirror": None,
+                "github": {"url": "https://github.com/x", "sha256": "0" * 64, "size": 1}}
+
+        def checked(quiet):
+            card.events.put(("checked", (info, quiet)))
+            card.poll()
+
+        card.kind = "zip"
+        with patch.object(card, "run") as run:
+            card.open()
+            checked(True)
+            self.assertEqual(card.state, "idle")  # 默认只提示，不自动下载
+            card.toggle_auto()
+            card.check(quiet=True)
+            checked(True)
+            self.assertEqual((card.state, run.call_args.args[2]), ("downloading", "github"))
+            self.assertEqual(card.source_picker.disabled_keys, {"mirror"})
+            card.events.put(("cancelled", None))
+            card.poll()
+            card.choose_source("mirror")
+            checked(True)
+            self.assertEqual(card.state, "idle")  # Mirror酱没有包时不改用别的来源
+            card.entry.insert(0, "my-cdk")
+            self.click(card.card, "重新检查")  # 忘了点保存也会先存下来
+            self.assertEqual((card.cdk, run.call_args.args[2]), ("my-cdk", "my-cdk"))
+            checked(False)
+            card.choose_source("github")
+            self.assertEqual(run.call_args.args[2], "")  # 用 GitHub 时不发送 CDK
+        saved = config.load()
+        self.assertEqual((saved["update_source"], saved["update_auto"]), ("github", True))
 
     def destroy(self):
         if not self.closed:
