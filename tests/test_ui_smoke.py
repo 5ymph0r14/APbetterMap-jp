@@ -264,6 +264,38 @@ class UISmokeTests(unittest.TestCase):
         self.assertEqual(window.close_floating_card(), "break")
         self.assertIsNone(card.card)
 
+    def test_update_auto_download(self):
+        card = self.win.update_card
+        info = {"tag": "v99.0.0-jp1", "page": "https://github.com/x", "notes": "",
+                "github": {"url": "https://github.com/x", "sha256": "0" * 64, "size": 1}}
+
+        def checked(quiet):
+            card.events.put(("checked", (info, quiet)))
+            card.poll()
+
+        card.kind = "zip"
+        with patch.object(card, "run"):
+            card.open()
+            checked(True)
+            self.assertEqual(card.state, "idle")  # 初期設定では通知だけで、自動ではダウンロードしない
+            self.assertTrue(self.pills(card.card, "○ 新しい版を自動でダウンロードし、閉じるときにインストール"))
+            card.toggle_auto()
+            card.check(quiet=True)
+            checked(True)
+            self.assertEqual(card.state, "downloading")
+            card.events.put(("cancelled", None))
+            card.poll()
+            card.check()
+            checked(False)
+            self.assertEqual(card.state, "idle")  # 手動の確認では自動でダウンロードしない
+            info["github"] = None
+            card.check(quiet=True)
+            checked(True)
+            self.assertEqual(card.state, "idle")
+            self.assertIn("GitHub から配布ファイルを取得できませんでした", card.message_label.cget("text"))
+            self.assertTrue(self.pills(card.card, "もう一度確認"))
+        self.assertIs(config.load()["update_auto"], True)
+
     def destroy(self):
         if not self.closed:
             self.root.destroy()

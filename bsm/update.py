@@ -11,7 +11,7 @@ from .version import VERSION
 
 # 新バージョンの確認先とアプリ内アップデートのダウンロード元（日本語版のリポジトリ）
 REPO = "5ymph0r14/APbetterMap-jp"
-# マップ素材パック（APbetterMap-assets-*.zip）の取得先。素材パックは元の中国語版のリリースにだけあるため、こちらは元のまま。
+# マップ素材パック（APbetterMap-assets-*.zip）の取得先。素材パックは本家のリリースにだけあるため、こちらは元のまま。
 ASSETS_REPO = "KaCarl19/APbetterMap"
 
 
