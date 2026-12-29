@@ -24,7 +24,7 @@ from PIL import Image, ImageColor
 from . import fsutil
 from .explore import COVERAGE_ALPHA, SIDE
 from .mapdata import REGIONS, RESOURCES, ROOT, SIZE, read_tile
-from .poi import CATEGORIES, FALLBACK, GAME_ICONS, LANDMARKS, enabled
+from .poi import CATEGORIES, FALLBACK, GAME_ICONS, enabled, pin_priority
 from .regions import REGION_FILE, load_regions, region_revision
 from .render import LEGACY_PIN_STYLE, pin
 
@@ -40,7 +40,6 @@ MAX_BODY = 4096
 SSE_CLIENT_LIMIT = 12
 SSE_PING_SECONDS = 10
 ACCEPT_FAILURE_LIMIT = 50
-POI_LIMIT = 3000
 SWEEP_CONFLICT = "扫图记录已更新，请刷新后重试"
 DESTRUCTIVE_SWEEP_ACTIONS = ("clear", "undo_clear")
 
@@ -246,7 +245,7 @@ class LanServer:
         self._pending = 0
         self.state = {}
         self.points = {}
-        self.poi_metadata = {}
+        self.poi_filtered = {}
         self.version = 0
         self.coverage = {}
         self.coverage_session = secrets.token_hex(6)
@@ -359,9 +358,7 @@ class LanServer:
         points = list(points)
         visible = [p for p in points if enabled(p.category, filters)
                    and (not hide_done or p.id not in done)]
-        visible.sort(key=lambda p: (p.category != "自定义标记",
-                                    CATEGORIES.get(p.category, FALLBACK)[0] not in LANDMARKS,
-                                    p.category, p.id))
+        visible.sort(key=pin_priority)
         records, categories, ids = [], {}, set()
         for p in visible:
             group, color, _ = CATEGORIES.get(p.category, FALLBACK)
@@ -371,30 +368,17 @@ class LanServer:
                                 done=p.id in done))
             if p.category != "自定义标记":
                 ids.add(p.id)
-        marker_count = sum(p.category == "自定义标记" for p in visible)
         with self.lock:
             self.points[region] = records, categories, ids
-            self.poi_metadata[region] = len(visible) < len(points), marker_count
+            self.poi_filtered[region] = len(visible) < len(points)
             self.version += 1
 
-    def poi_payload(self, region, center=None):
+    def poi_payload(self, region):
+        # 每个版本发送完整筛选结果，手机平移和缩放时只需本地裁剪视野。
         with self.lock:
             points, categories, _ = self.points.get(region, ((), {}, ()))
-            filtered, marker_count = self.poi_metadata.get(region, (False, 0))
-            version, state = self.version, self.state
-        nearby = None
-        if len(points) > max(POI_LIMIT, marker_count):
-            if center is None:
-                center = (state["x"], state["y"]) if state.get("fix") and state["region"] == region else (
-                    SIZE / 2, SIZE / 2)
-            x, y = center
-            markers, ordinary = points[:marker_count], points[marker_count:]
-            nearby = max(0, POI_LIMIT - marker_count)
-            if nearby:
-                ordinary = sorted(ordinary, key=lambda p: (p["x"] - x)**2 + (p["y"] - y)**2)
-            points = markers + ordinary[:nearby]
-        return dict(version=version, points=points, categories=categories,
-                    filtered=filtered, nearby=nearby)
+            return dict(version=self.version, points=points, categories=categories,
+                        filtered=self.poi_filtered.get(region, False))
 
     def enqueue_done(self, region, point_id, done, stopped):
         with self.lock:
@@ -575,14 +559,7 @@ class Handler(BaseHTTPRequestHandler):
             if region not in REGIONS:
                 self.reply(404)
                 return
-            center = None
-            try:
-                x, y = (float(query.get(axis, [""])[0]) for axis in ("x", "y"))
-                if 0 <= x <= SIZE and 0 <= y <= SIZE:
-                    center = x, y
-            except ValueError:
-                pass
-            self.reply(200, json_bytes(self.lan.poi_payload(region, center)), "application/json")
+            self.reply(200, json_bytes(self.lan.poi_payload(region)), "application/json")
         elif path == "/api/spawn":
             with self.lan.lock:
                 region = query.get("region", [self.lan.state.get("region")])[0]

@@ -130,16 +130,16 @@ class Round49Tests(unittest.TestCase):
         window.show_lan_links.assert_called_with([second])
         self.assertEqual(window.lan_discover_at, 70)
 
-    def test_p4_markers_first_and_nearest_pois_after_old_cutoff(self):
+    def test_p4_markers_first_and_full_poi_set_after_old_cutoff(self):
         server = self.server()
         category = "\u4f20\u9001\u70b9"
         points = [Point(str(i), str(i), category, i, 0) for i in range(3100)]
         points.append(Point("marker", "marker", "\u81ea\u5b9a\u4e49\u6807\u8bb0", 0, 0))
         server.publish_pois("xysg", points, {category: True}, set())
-        payload = server.poi_payload("xysg", (3100, 0))
-        self.assertEqual(len(payload["points"]), 3000)
-        self.assertEqual(payload["nearby"], 2999)
-        self.assertEqual([p["id"] for p in payload["points"][:2]], ["marker", "3099"])
+        payload = server.poi_payload("xysg")
+        self.assertEqual(len(payload["points"]), len(points))
+        self.assertEqual(payload["points"][0]["id"], "marker")
+        self.assertEqual({p["id"] for p in payload["points"]}, {p.id for p in points})
 
     def test_p5_drawings_presets_and_filter_notice(self):
         window = MapWindow.__new__(MapWindow)

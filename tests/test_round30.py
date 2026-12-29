@@ -10,11 +10,11 @@ import cv2
 import numpy as np
 
 import app
-from ai.scratch.video_sim import HintState
 from bsm import locator
 from bsm.locator import (CENTER, FOG_LIMIT, FOG_STATE, FRAME_SIZE, RADIUS, SCALES,
                          TRACK_SCORE, Fix, Matcher, Tracker, base_mask, fog_fraction)
 from bsm.mapdata import ROOT, MapData, cache_paths
+from bsm.ui import MapWindow
 
 
 REGION = "xysg"
@@ -194,9 +194,18 @@ class FogAndTemporalTests(unittest.TestCase):
             cv2.circle(frame, center, 6, (40, 205, 240), -1)
         tracker = Tracker(Mock())
         worker = SimpleNamespace(diagnostic_snapshot=(frame, True, True, {"circle": True}))
-        hints = HintState(worker, "auto")
+        # 直接测试主窗口的小地图提示，避免依赖未随仓库分发的回放工具。
+        hints = MapWindow.__new__(MapWindow)
+        hints.worker, hints.choice = worker, "auto"
+        hints.searching_since = hints.last_searching_frame = None
+        hints.status_label = Mock()
+        buttons = hints.diagnostic_buttons = Mock()
+        buttons.winfo_manager.return_value = ""
+        buttons.pack.side_effect = lambda **kw: setattr(buttons.winfo_manager, "return_value", "pack")
+        buttons.pack_forget.side_effect = lambda: setattr(buttons.winfo_manager, "return_value", "")
         hints.search_hint(None, "搜索中", 0)
         self.assertIn("诊断", hints.search_hint(None, "搜索中", 15))
+        self.assertTrue(hints.diagnostic_buttons.winfo_manager())
         self.assertGreaterEqual(fog_fraction(frame), FOG_LIMIT)
         for now in range(16, 37):
             fix, state, _ = tracker.step(frame, now)

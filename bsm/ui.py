@@ -23,13 +23,14 @@ from .config import save
 from .hotkey import GlobalHotkey, event_hotkey, hotkey_hint
 from .locator import FOG_STATE
 from .mapdata import clear_tiles, REGIONS, SIZE
-from . import migrate
+from . import migrate, minimap_done
 from .overlay import OverlayWindow, WARNING, short_tracker_status
 from .poi import POIIndex, Point, enabled
 from .regions import region_revision, regions_if_ready, set_ready_listener
 from .render import (GAME_PIN_STYLE, LEGACY_PIN_STYLE, METERS_PER_PIXEL, SpawnViewport,
                      clear_region_render_cache,
-                     clipped_route, pin, player_marker, preset_route_layer, scale_pill, screen_point, viewport_image)
+                     clipped_route, pin, pin_size_limit, player_marker, preset_route_layer, scale_pill,
+                     screen_point, viewport_image)
 from .explore import SCAN_METERS_STEP
 from .sweep import (SPAWN_RANGE_METERS, SweepTracker, catch_image_path, delete_catch_image,
                     save_catch_image, spawn_layer)
@@ -86,6 +87,7 @@ DONE_RADIUS_METERS = 20
 DONE_UNDO_SECONDS = 10
 DONE_FEEDBACK_MS = 2000
 AUTO_DONE_LABEL = "自动标记（宝箱/解谜/星律）"
+MINIMAP_DONE_LABEL = "同步小地图勾选（乌咪/挑战）"
 SPECIAL_KIBO_MESSAGE = "附近有特殊奇波"
 SPECIAL_KIBO_NOTICE_SECONDS = 6
 ALERT_SOUND_LIMIT = 5 * 1024 * 1024
@@ -473,6 +475,11 @@ class MapWindow:
         self.game_icons_button = Pill(layer_actions, self.toggle_game_icons, "游戏图标", compact=True)
         self.game_icons_button.pack(side="left")
         self.add_auto_done_button(self.layers).pack(anchor="w", pady=(0, px(4)))
+        self.minimap_done_button = Pill(self.layers, self.toggle_minimap_done, compact=True)
+        self.minimap_done_button.tip = ("跑图时，连续看清乌咪或挑战图标右下角的勾才标记完成。"
+                                        "按 Ctrl+Z 撤销，本次运行不再自动标记该点。")
+        self.minimap_done_button.pack(anchor="w", pady=(0, px(4)))
+        self.sync_minimap_done()
         self.game_icons_button.update_label("游戏图标", self.store.data["game_icons"])
         self.restore_hidden_button = Pill(region_actions, self.restore_hidden_points, compact=True)
         self.filters = DarkList(self.layers, self.click_filter, self.pin_image)
@@ -1277,10 +1284,10 @@ class MapWindow:
         self.jump(Point(entry["id"], entry["name"] or entry["prefix"] or "闪光", CATCH_CATEGORY,
                         entry["x"], entry["y"]))
 
-    def pin_image(self, category, done=False):
-        key = category, done
+    def pin_image(self, category, done=False, limit=None):
+        key = category, done, limit
         if key not in self.pin_images:
-            image = pin(*key, self.pin_style())
+            image = pin(category, done, self.pin_style(), limit)
             if widgets.SCALE > 1.05:  # 高分屏下图标同比放大
                 size = round(image.width * widgets.SCALE)
                 image = image.resize((size, size), resample=3)  # 3 = LANCZOS
@@ -1338,6 +1345,8 @@ class MapWindow:
         categories = self.filter_actions[index]
         value = not self.filters.rows[index].toggle
         self.store.data["filters"].update(dict.fromkeys(categories, value))
+        if any(c in minimap_done.KINDS for c in categories):
+            self.sync_minimap_done()
         self.layers_changed()
 
     def toggle_hide_done(self):
@@ -1446,6 +1455,7 @@ class MapWindow:
         self.sweep_stats_cache.clear()
         self.sync_sweep_worker()
         self.sync_auto_done()
+        self.sync_minimap_done()
         self.sync_special_kibo()
         self.sweep_changed()
         self.refresh_sweep_ui()
@@ -1672,6 +1682,7 @@ class MapWindow:
 
     def hidden_points_changed(self):
         self.update_poi_index(self.region)
+        self.sync_minimap_done()
         self.select_point(None)
         self.refresh_extras()
         self.last_nearby = float("-inf")
@@ -1879,8 +1890,12 @@ class MapWindow:
                 or now - sampled > FIX_MAX_AGE):
             return
         excluded = self.done | self.auto_undone.get(self.region, set())
+        filters = self.store.data["filters"]
+        if self.store.data["minimap_done"]:
+            # 开启勾选同步后，奖励文字不能代替乌咪的完成勾。
+            filters = {**filters, "乌咪": False}
         candidate = nearest_auto_candidate(self.pois.get(self.region), fix, self.region,
-                                           self.store.data["filters"], excluded, hint)
+                                           filters, excluded, hint)
         if candidate is None:
             logging.debug("自动标记：附近没有匹配的未完成点（%s）", hint)
             return
@@ -1890,8 +1905,34 @@ class MapWindow:
         self.last_hotkey_mark = now, self.undo_stack[-1], point
         self.show_done_feedback(f"✓ 自动标记：{point.name}（{distance:.0f} 米）", now, point)
 
+    def mark_minimap_done(self, generation, fix, points, hits, sampled):
+        now = perf_counter()
+        if (not self.store.data["minimap_done"] or generation != self.generation
+                or fix.region != self.region or not 0 <= now - sampled <= FIX_MAX_AGE
+                or points is not self.worker.minimap_targets.get(self.region)):
+            return
+        excluded = self.store.hidden(self.region) | self.auto_undone.get(self.region, set())
+        marked = []
+        for point in hits:
+            if (point.id in excluded or point not in points
+                    or not enabled(point.category, self.store.data["filters"])
+                    or not self.store.set_done(self.region, point.id, True)):
+                continue
+            self.undo_stack.append((self.region, point.id, False))
+            self.auto_marked.add((self.region, point.id))
+            marked.append(point)
+        if marked:
+            self.schedule_save()
+            self.refresh_completion(self.selected in marked)
+            self.last_hotkey_mark = now, self.undo_stack[-1], marked[-1]
+            label = marked[-1].name if len(marked) == 1 else f"{len(marked)} 个点位"
+            self.show_done_feedback(f"✓ 小地图已完成：{label}", now, marked[-1])
+
     def remember_auto_undo(self, region, point_id):
-        if (region, point_id) in getattr(self, "auto_marked", ()):
+        # 用户也可能取消上次运行就已保存的勾。
+        if ((region, point_id) in getattr(self, "auto_marked", ())
+                or (self.store.data["minimap_done"] and any(
+                    p.id == point_id for p in self.worker.minimap_targets.get(region, ())))):
             self.auto_undone.setdefault(region, set()).add(point_id)
 
     def undo_hotkey_mark(self, now):
@@ -1994,6 +2035,9 @@ class MapWindow:
         done = self.store.done(region)
         if done and self.save_region_done(region, ()):
             self.undo_stack.append((region, None, done))
+            if self.store.data["minimap_done"]:
+                self.auto_undone.setdefault(region, set()).update(
+                    p.id for p in self.worker.minimap_targets.get(region, ()) if p.id in done)
             if self.draw_mode:
                 self.set_draw_mode(None)
             self.last_hotkey_mark = None
@@ -2383,14 +2427,16 @@ class MapWindow:
                               "可随时点击底部「保存诊断」并附上文件，发送前请检查个人信息。\n\n", "group_hint")
         for heading, lines in (
                 ("更新内容", (
-                    "「软件更新」可以选更新来源：GitHub（免费，默认），或 Mirror酱（填入 CDK，国内更快）。",
-                    "「有新版时自动下载」现在也支持 GitHub，关闭软件时自动装好；默认关闭，可在「检查更新」里打开。",
-                    "当前来源下载不了时会说明原因，例如没填 CDK 或 CDK 已过期。")),
+                    "修复放大或缩小地图时部分图标消失的问题。主地图、悬浮窗和手机页都会在远景缩小图标，保留已开启的点位。",
+                    "在「图层」可开启「同步小地图勾选（乌咪/挑战）」，默认关闭。连续三次识别到图标右下角的勾后，大地图会标记完成。",
+                    "同步开启后，乌咪只按完成勾判定。误标可按 Ctrl+Z 撤销，本次运行不会再自动勾选该点。")),
                 ("可能仍存在的问题", (
+                    "密集点位在远景下会重叠，放大后更容易点选。小地图图标被遮挡或贴近圆边时可能漏检。",
                     "网页云游戏画面太小或太模糊时可能无法定位，建议浏览器按 F11 全屏。",
                     "其他平台的云游戏仍需手动选择窗口；独占全屏可能无法定位。",
                     "抓捕结算文字、宝箱自动标记和特殊奇波提醒在特效或遮挡下仍可能漏检。")),
                 ("待实机验证", (
+                    "不同分辨率和云游戏画质下的乌咪、挑战完成勾识别。",
                     "网页云游戏下的自动标记、抓捕结算和骑乘识别。",))):
             message.insert("end", heading + "\n", "heading")
             message.insert("end", "".join(f"• {line}\n" for line in lines) + "\n")
@@ -2728,8 +2774,17 @@ class MapWindow:
         self.drag_origin = None
 
     def hit(self, event):
-        items = self.canvas.find_overlapping(event.x, event.y, event.x, event.y)
-        return next((self.pin_items[item] for item in reversed(items) if item in self.pin_items), None)
+        c = self.canvas
+        items = c.find_overlapping(event.x, event.y, event.x, event.y)
+        # 先看距离，再以图层顺序打破平局，避免上层图标拦住相邻点的点击。
+        best, distance = None, math.inf
+        for item in reversed(items):
+            if item in self.pin_items:
+                x, y = c.coords(item)[:2]
+                d = (x - event.x)**2 + (y - event.y)**2
+                if d < distance:
+                    best, distance = self.pin_items[item], d
+        return best
 
     def double(self, event):
         self.drag_origin = None
@@ -3287,6 +3342,24 @@ class MapWindow:
         for button in self.auto_done_buttons:
             button.update_label(AUTO_DONE_LABEL, active)
         self.publish_auto_done_options()
+
+    def toggle_minimap_done(self):
+        active = not self.store.data["minimap_done"]
+        self.store.data["minimap_done"] = active
+        if active:
+            self.resume_optional("小地图勾选")
+            self.tracking_notice("已开启小地图勾选同步，识别乌咪和挑战右下角的勾")
+        self.sync_minimap_done()
+        self.schedule_save()
+
+    def sync_minimap_done(self):
+        active = self.store.data["minimap_done"]
+        self.minimap_done_button.update_label(MINIMAP_DONE_LABEL, active)
+        # 整体替换只读点位快照。切换开关、筛选或重载后，旧快照的排队事件失效。
+        self.worker.minimap_targets = {
+            region: tuple(p for p in index.points if p.category in minimap_done.KINDS)
+            for region, index in self.source_pois.items()
+        } if active else {}
 
     def toggle_special_kibo(self, key):
         self.store.data[key] = not self.store.data[key]
@@ -4384,6 +4457,7 @@ class MapWindow:
                         self.request_draw()
                 elif event == "pois":
                     self.source_pois = payload
+                    self.sync_minimap_done()
                     self.spawn_layers = {}
                     self.spawn_revision += 1
                     Thread(target=lambda indexes=payload: self.build_spawn_layers(indexes), daemon=True).start()
@@ -4453,6 +4527,8 @@ class MapWindow:
                     self.record_catch(*payload)
                 elif event == "auto_done":
                     self.mark_auto_done(*payload)
+                elif event == "minimap_done":
+                    self.mark_minimap_done(*payload)
                 elif event == "frame":
                     generation, fix, state, elapsed, fps, heading = payload
                     if generation != self.generation:
@@ -5173,46 +5249,48 @@ class MapWindow:
                     c.coords(line, *points[i], *points[i+1])
                 c.itemconfigure(line, fill=fill, state="normal" if i < segments else "hidden")
 
-    def visible_pins(self, region, center, zoom, width, height, selected=None):
+    def visible_pins(self, region, center, zoom, width, height, selected=None, padding=14):
         index = self.pois.get(region)
         extras = self.extra_points(region)
         done = self.store.done(region)
         filters = self.store.data["filters"]
         allowed = self.search_allowed_ids if region == self.region else None
-        if index is None and allowed is not None:
+        if index is None:
             index = POIIndex(())
-        if index:
-            points = index.visible(center, zoom, width, height, filters, done,
-                                   self.hide_done.get(), extras, selected, allowed)
-        else:
-            points = [p for p in extras if enabled(p.category, filters) or p == selected]
+        points = index.visible(center, zoom, width, height, filters, done,
+                               self.hide_done.get(), extras, selected, allowed, padding)
         return points, done
 
     def draw_pins(self, screen, width, height, zoom):
         c = self.canvas
-        points, done = self.visible_pins(self.region, self.center, zoom, width, height, self.selected)
-        existing = {p.id: item for item, p in self.pin_items.items()}
+        points, done = self.visible_pins(self.region, self.center, zoom, width, height,
+                                         self.selected, padding=px(14))
+        # 按从上到下的顺序复用画布项。只在数量增加时调整层级，选中点始终在最上方。
+        existing = iter(self.pin_items)
         self.pin_items = {}
+        above = self.ring
+        limit = pin_size_limit(zoom)
+        c.itemconfigure(self.ring, state="hidden")
         for p in points:
-            photo = self.pin_image(p.category, p.id in done)
-            item = existing.pop(p.id, None)
+            selected = p == self.selected
+            photo = self.pin_image(p.category, p.id in done, None if selected else limit)
+            item = next(existing, None)
             x, y = screen(p.x, p.y)
             if item is None:
                 item = c.create_image(x, y, image=photo, tags=("pin",))
-                c.tag_lower(item, self.ring)
+                c.tag_lower(item, above)
             else:
                 c.coords(item, x, y)
                 if c.itemcget(item, "image") != str(photo):
                     c.itemconfigure(item, image=photo)
             self.pin_items[item] = p
-        for item in existing.values():
+            above = item
+            if selected:
+                radius = max(13, photo.width() / 2)
+                c.coords(self.ring, x-radius, y-radius, x+radius, y+radius)
+                c.itemconfigure(self.ring, state="normal")
+        for item in existing:
             c.delete(item)
-        if self.selected in points:
-            x, y = screen(self.selected.x, self.selected.y)
-            c.coords(self.ring, x-13, y-13, x+13, y+13)
-            c.itemconfigure(self.ring, state="normal")
-        else:
-            c.itemconfigure(self.ring, state="hidden")
 
     def cancel_timers(self, event):
         if event.widget is not self.root:

@@ -401,8 +401,18 @@ def _game_pin(name, done):
     return halo
 
 
-@lru_cache(maxsize=256)
-def pin(category, done=False, style=LEGACY_PIN_STYLE):
+def pin_size_limit(zoom):
+    """远景缩小图标，近景保持原尺寸。与手机页 drawPins 一致。"""
+    return min(GAME_PIN_SIZE, max(9, int(52 * zoom + .5)))
+
+
+@lru_cache(maxsize=512)
+def pin(category, done=False, style=LEGACY_PIN_STYLE, limit=None):
+    if limit is not None:
+        original = pin(category, done, style)
+        if limit >= original.width:
+            return original
+        return original.resize((limit, limit), Image.Resampling.LANCZOS)
     if style == GAME_PIN_STYLE and (name := GAME_ICONS.get(category)):
         image = _game_pin(name, done)
         if image is not None:

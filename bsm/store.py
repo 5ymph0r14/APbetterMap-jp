@@ -67,6 +67,7 @@ def clamp_main_opacity(value):
 
 def defaults():
     return {"done": {}, "hidden": {}, "markers": {}, "filters": {}, "auto_done": True,
+            "minimap_done": False,
             "special_kibo": True, "special_kibo_sound": True, "show_spawn_range": False,
             **dict.fromkeys(REGION_LAYER_KEYS, True),
             "collapsed": False, "hide_done": False, "theme": "dark", "game_icons": True,
@@ -703,7 +704,7 @@ def sanitize(raw):
     filters = raw.get("filters")
     if isinstance(filters, dict):
         data["filters"] = {k: v for k, v in filters.items() if isinstance(k, str) and isinstance(v, bool)}
-    for key in ("collapsed", "hide_done", "main_topmost", "auto_done",
+    for key in ("collapsed", "hide_done", "main_topmost", "auto_done", "minimap_done",
                 "game_icons", "special_kibo", "special_kibo_sound", "show_spawn_range", "onboarding_done",
                 *REGION_LAYER_KEYS):
         if isinstance(raw.get(key), bool):
@@ -990,7 +991,7 @@ class UserStore:
         self.ensure_explore_day(sweep_day_key())
         payload = {"kind": EXPORT_KIND, "version": 1, "exported": beijing_now(),
                    "done": self.data["done"], "markers": self.data["markers"],
-                   "auto_done": self.data["auto_done"],
+                   "auto_done": self.data["auto_done"], "minimap_done": self.data["minimap_done"],
                    "drawings": self.data["drawings"], "saved_routes": self.data["saved_routes"],
                    "explore_day": self.data["explore_day"], "explored": self.snapshot_explored(),
                    "sweep": {"catches": [dict(c, image="") for c in self.data["sweep"]["catches"]]}}
@@ -1062,7 +1063,8 @@ class UserStore:
         if adopt_settings:
             for key in incoming.keys() - {*PROGRESS_KEYS, "sweep", "explore_day", "explored",
                                           "saved_routes", "shown_saved", "alert_sound"}:
-                if key in ("hidden", "main_opacity", "special_kibo", "special_kibo_sound") and key not in raw:
+                if key in ("hidden", "main_opacity", "special_kibo", "special_kibo_sound",
+                           "minimap_done") and key not in raw:
                     continue
                 if key == "overlay":
                     self.data[key].update(incoming[key])

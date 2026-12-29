@@ -22,7 +22,7 @@ from bsm.calibrate import prior_circle, prior_distance
 from bsm.config import load, setup_logging
 from bsm.heading import estimate_heading
 from bsm.kibo_catch import CatchMonitor, WinOcr, analyze_catch_frame
-from bsm import special_kibo
+from bsm import minimap_done, special_kibo
 from bsm.automark import (AutoMarkMonitor, EXP_INTERVAL, FIX_MAX_AGE, TOAST_INTERVAL, classify_toasts,
                          exp_popup_region, has_exp_badge, has_pickup_text, pickup_region,
                          pickup_text_band, read_exp)
@@ -114,6 +114,7 @@ class LiveWorker:
         self.sweep_active = Event()
         self.mount_reset = Event()  # 界面「重新识别」：清掉骑乘识别的去抖状态
         self.auto_done_options = False, None
+        self.minimap_targets = {}
         self.special_kibo_enabled = True
         self.special_kibo_failed = False
         self.special_kibo_refresh = Event()
@@ -133,7 +134,7 @@ class LiveWorker:
         self.region = region
         self.tracking_selection = 0, region
         self.tracking_maps = None
-        self.sampling_errors = {"自动标记": deque(), "刷奇波识别": deque()}
+        self.sampling_errors = {"自动标记": deque(), "刷奇波识别": deque(), "小地图勾选": deque()}
         self.sampling_logged = set()
         self.sampling_paused = set()
         self.map_error = None
@@ -368,7 +369,7 @@ class LiveWorker:
         if feature in self.sampling_paused:
             return
         try:
-            sample(*args)
+            return sample(*args)
         except Exception as error:
             key = feature, type(error)
             if key not in self.sampling_logged:
@@ -416,6 +417,7 @@ class LiveWorker:
         previous_window = (None, None, None)
         sweep = SweepSampler(capture, self.events)
         sweep.reset_request = self.mount_reset
+        checks = minimap_done.MinimapDoneMonitor()
         kibo_monitor = special_kibo.SpecialKiboMonitor()
         kibo_template = None
         kibo_scaled = {}
@@ -427,6 +429,7 @@ class LiveWorker:
             refreshed = self.reload_requested()
             if refreshed:
                 self.tracking_maps = refreshed
+                minimap_done.icon_templates.cache_clear()
                 matcher = Matcher(refreshed)
                 tracker = None
                 epoch += 1
@@ -464,6 +467,9 @@ class LiveWorker:
                 self.sampling_logged = {key for key in self.sampling_logged if key[0] != feature}
                 if feature == "刷奇波识别":
                     sweep.context = None
+                elif feature == "小地图勾选":
+                    checks.reset()
+                    minimap_done.icon_templates.cache_clear()
                 else:
                     sweep.auto_context = None
             if self.calibration_reset.is_set():
@@ -501,6 +507,7 @@ class LiveWorker:
 
             previous_key = capture.client_key
             auto_options = self.auto_done_options
+            targets = self.minimap_targets
             if isinstance(capture, Capture):
                 capture.overlay_rect = auto_options[1]
             game_window = self.game_window
@@ -650,6 +657,16 @@ class LiveWorker:
             self.events.put(("frame", (generation, fix, display_state, elapsed, fps, heading)))
             if foreground and isinstance(capture, Capture):
                 foreground = capture.foreground_now()
+            # 只用当前帧经复核的定位。弱跟踪和临时重定位都可能沿用先前的位置。
+            points = targets.get(fix.region) if targets and located else None
+            if (points and foreground and not calibrating and tracker.visible and tracker.matchable
+                    and not tracker.provisional and capture.client_key == previous_key):
+                hits = self.sample_optional("小地图勾选", checks.sample, start, frame, fix, points,
+                                            (generation, epoch, snapshot[0], fix.region))
+                if hits:
+                    self.events.put(("minimap_done", (generation, fix, points, hits, start)))
+            else:
+                checks.reset()
             recording = self.sweep_active.is_set() and foreground
             if not recording or not located or capture.client_key != previous_key:
                 sweep.break_coverage()
@@ -685,6 +702,7 @@ class LiveWorker:
                           "tick_ms": round(elapsed, 1), "target_hz": round(1 / self.period, 1)},
                 recognition={"sweep_enabled": self.sweep_active.is_set(),
                              "auto_mark_enabled": bool(auto_options[0]),
+                             "minimap_done_enabled": bool(targets),
                              "mount_detected": getattr(sweep.mount.state, "mounted", None) is True,
                              "ocr_unavailable": getattr(sweep.ocr, "unavailable", None) is True,
                              "special_kibo_enabled": bool(kibo_enabled),

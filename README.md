@@ -45,10 +45,11 @@
 | --- | --- |
 | 🧭 实时定位 | 带朝向的玩家箭头和轨迹；拖动暂停跟随，按 `F` 回到当前位置。支持新芽山谷、弗利斯城邦、夏露露村，自动识别区域。 |
 | 🎯 自动 / 手动校准 | 自动适配各种分辨率、宽高比（含带鱼屏）、窗口模式和界面缩放；识别不准时可**手动框选小地图位置**，云游戏和任何窗口都能用。 |
-| 🗂️ 点位图层 | 宝箱、传送、星律、乌咪、奇波解谜、首领、奇波蛋等按类别开关，并显示当前区域完成数量。 |
+| 🗂️ 点位图层 | 宝箱、传送、星律、乌咪、奇波解谜、首领、奇波蛋等按类别开关，并显示当前区域完成数量。主地图、悬浮窗和手机页缩小时保留筛选后的点位，图标随之缩小。 |
 | 🔍 搜索与附近 | `Ctrl+F` 搜索名称或分类，可只在地图上显示搜索结果（如只看星辉矿）；附近列表按距离显示未完成点位。 |
 | ✅ 完成记录 | 双击、右键或快捷键 `Ctrl+Alt+D` 标记完成，`Ctrl+Z` 撤销，按 `H` 隐藏已完成。 |
 | ✨ 自动标记完成 | 识别星识经验、快捷阅读或星律拾取提示后，自动勾选 20 米内对应的宝箱、解谜、星律和阅读物。 |
+| ☑️ 同步小地图勾选 | 在「图层」开启「同步小地图勾选（乌咪/挑战）」（默认关闭）。跑图时，连续三次识别到乌咪、挑战或探索挑战图标右下角的勾，就把大地图上对应的点标成已完成。 |
 | 🧭 刷奇波扫图 | 黄色覆盖显示今天扫过的范围，自动识别步行 / 骑乘切换半径（可调 5–200 米），每天北京时间 04:00 清空；可自定义提示音。 |
 | 🛣️ 路线 | 内置预设路线；画线跟跑（带方向箭头）；保存自己的路线并在列表里随时显示；用 `APBR1:` 分享码或文件分享。 |
 | 📍 自定义标记 | 地图空白处右键添加；可用 `APBM1:` 分享码或 `.apbmarks.json` 文件分享、导入导出。 |
@@ -93,6 +94,8 @@
 | 网页云游戏 | 用浏览器打开官方「[云·蓝色星原](https://azurpromilia.manjuu.com/cloudgame)」，切到那个标签页就会自动识别；建议按 F11 全屏，画面越大越准。 |
 | 其他平台云游戏 / 其他窗口 | 把游戏画面留在前台且无遮挡，点「手动选择游戏窗口」→「显示其他窗口」；小地图位置不对时用「手动选择小地图」框一下。 |
 | 小地图不可见 | 关闭挡住左上角的菜单或窗口。右上角绿灯 = 已定位，黄灯 = 搜索中，灰灯 = 看不到小地图。 |
+| 点位挤在一起 | 放大地图，或在「图层」里只保留想找的分类。点击时优先选离指针最近的图标中心。坐标相同的点可以从搜索结果分别选中。 |
+| 勾选没有同步 | 让游戏保持前台，确认已定位且相应图层已打开。图标贴近圆边、被角色箭头遮住或与邻点难以区分时会跳过。开启同步后，乌咪只靠完成勾判定。按 `Ctrl+Z` 撤销后，本次运行不会再自动勾选该点。 |
 | 截屏黑屏 | 独占全屏无法截屏，请改为窗口或无边框全屏。 |
 | 定位慢 / 偶尔跳 | 启动或传送后通常 0.5–2 秒定位，相似地形会自行纠正。室内、副本没有底图。 |
 | 会联网吗？ | 启动约 8 秒后访问一次 GitHub 和 Mirror酱检查新版本，不上传个人信息；填了 Mirror酱 CDK 时，CDK 只会发给 Mirror酱。更新包和地图素材要你点了才下载（开启「有新版时自动下载」除外）。 |
@@ -188,6 +191,7 @@ Most suggestions from the comment section have since shipped: region borders, JP
 | 🔍 Search & nearby | `Ctrl+F` search with an option to show only the results on the map; nearby list of unfinished markers sorted by distance. |
 | ✅ Completion | Double-click, right-click or `Ctrl+Alt+D` to mark done, `Ctrl+Z` to undo, `H` to hide completed. |
 | ✨ Auto-completion | Detects in-game pickup/reading prompts and checks off the matching marker within 20 m. |
+| ☑️ Minimap checkmarks | Under 图层, enable 同步小地图勾选（乌咪/挑战）. Three consecutive detections of a lower-right checkmark mark the corresponding 乌咪, 挑战 or 探索挑战 as complete. Off by default. |
 | 🧭 Daily sweep | Yellow coverage of where you have been today; radius switches automatically between walking and riding (adjustable 5–200 m) and resets at 04:00 Beijing time; custom alert sound. |
 | 🛣️ Routes | Built-in preset routes, freehand route drawing with arrows, saved routes in a list, sharing via `APBR1:` codes or files. |
 | 📍 Custom markers | Right-click to add; share via `APBM1:` codes or `.apbmarks.json` files. |
