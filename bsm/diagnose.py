@@ -120,7 +120,7 @@ def export(snapshot, *, directory=None, temp_directory=None, log_path=None, home
             raise OSError("ミニマップのスクリーンショットをエンコードできません")
         png = encoded.tobytes()
     tail = log_tail(log_path or ROOT / "logs" / "bsm.log", home)
-    stamp = datetime.now(timezone(timedelta(hours=8))).strftime("diag-%Y%m%d-%H%M%S")
+    stamp = datetime.now(timezone(timedelta(hours=9))).strftime("diag-%Y%m%d-%H%M%S")
     for parent in (directory or ROOT / "data" / "diagnostics",
                    temp_directory or Path(gettempdir())):
         folder = parent / stamp

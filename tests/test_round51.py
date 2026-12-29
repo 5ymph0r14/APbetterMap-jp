@@ -32,6 +32,21 @@ class SavedRouteStoreTests(unittest.TestCase):
         self.assertEqual(shown_saved_routes(data, REGION), ())
         self.assertEqual(data["shown_saved"][REGION], [])
 
+    def test_created_time_is_japan_time_and_old_routes_are_converted_once(self):
+        data = sanitize({})
+        entry = save_route_snapshot(data, REGION, "新しい", [STROKE])
+        self.assertEqual(entry["tz"], "jst")
+        old = dict(entry, id="0" * 32, name="以前", created="2026-12-01 23:30")
+        del old["tz"]
+        data["saved_routes"][REGION].append(old)
+        clean = sanitize(data)
+        routes = {r["name"]: r for r in clean["saved_routes"][REGION]}
+        self.assertEqual(routes["新しい"]["created"], entry["created"])
+        self.assertEqual(routes["以前"]["created"], "2026-12-02 00:30")
+        again = sanitize(clean)
+        self.assertEqual({r["name"]: r["created"] for r in again["saved_routes"][REGION]}["以前"],
+                         "2026-12-02 00:30")
+
     def test_rejects_empty_name_empty_route_and_limit(self):
         data = sanitize({})
         with self.assertRaises(ValueError):

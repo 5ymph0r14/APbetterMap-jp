@@ -1020,8 +1020,9 @@ class MapWindow:
         fraction = self.sweep.area_fraction(self.region, self.source_pois.get(self.region))
         percentage = "—" if fraction is None else f"{fraction:.0%}"
         self.sweep_info.configure(text=f"巡回済み {percentage} · キボ/ボス {covered}/{total} · 毎日 5:00（日本時間）にリセット\n"
-                                       f"今日の特殊キボ {summary['total']}（{ja('异色')} {summary['variant']} / "
-                                       f"星彩 {summary['star']} / 輝き {summary['shiny']}）")
+                                       f"今日の特殊キボ\n{ja('异色')} {summary['variant']} / 星彩 {summary['star']} / "
+                                       f"輝き {summary['shiny']}\n{ja('异色')}＋輝き {summary['variant_shiny']} / "
+                                       f"星彩＋輝き {summary['star_shiny']}")
         origin = (self.fix.x, self.fix.y) if self.fix else self.center
         distance = lambda p: math.hypot(p.x - origin[0], p.y - origin[1])
         points = sorted(stats["uncovered"], key=distance)
@@ -1201,7 +1202,7 @@ class MapWindow:
         index = self.catch_choice.current()
         selected = self.gallery_catches[index]["id"] if index >= 0 else None
         self.gallery_catches = sorted(self.sweep.catches,
-                                      key=lambda c: (c["day"], c["time"] < "04:00", c["time"]),
+                                      key=lambda c: (c["day"], c["time"] < "05:00", c["time"]),
                                       reverse=True)
         self.catch_choice.configure(values=[f"{c['day']} {c['time']}  "
                                             f"{c['name'] or ja(c['prefix']) or '輝き'} · {REGIONS[c['region']]}"
@@ -1439,8 +1440,8 @@ class MapWindow:
     def export_progress(self):
         """导出完成记录和自定义标记（用户点按钮才弹出保存对话框）。"""
         from tkinter import filedialog
-        from .store import beijing_now
-        name = f"APbetterMap進捗-{beijing_now()[:10]}.json"
+        from .store import japan_now
+        name = f"APbetterMap進捗-{japan_now()[:10]}.json"
         path = filedialog.asksaveasfilename(parent=self.root, title="進捗をエクスポート", initialfile=name,
                                             defaultextension=".json", filetypes=[("進捗ファイル", "*.json")])
         if not path:

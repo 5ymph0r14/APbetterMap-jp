@@ -84,9 +84,37 @@ class SweepRecordingTests(unittest.TestCase):
         c1 = tracker.add_catch("xysg", 1000, 1000, name="异色小夜蝠", prefix="异色", shiny=False, now=now)
         self.assertTrue(tracker.update_catch(c1["id"], shiny=True))
         tracker.add_catch("fls", 2000, 2000, name="星彩咕噜球", prefix="星彩", shiny=False, now=now)
-        self.assertEqual(tracker.catch_summary(), {"total": 2, "shiny": 1, "star": 1, "variant": 1})
+        self.assertEqual(tracker.catch_summary(), {"variant": 0, "star": 1, "shiny": 0,
+                                                   "variant_shiny": 1, "star_shiny": 0})
         tracker.undo_catch()
-        self.assertEqual(tracker.catch_summary(), {"total": 1, "shiny": 1, "star": 0, "variant": 1})
+        self.assertEqual(tracker.catch_summary(), {"variant": 0, "star": 0, "shiny": 0,
+                                                   "variant_shiny": 1, "star_shiny": 0})
+
+    def test_catch_summary_counts_each_combination(self):
+        now = datetime(2026, 12, 2, 10, 0, 0, tzinfo=BEIJING)
+        tracker = SweepTracker(enabled=True, day=sweep_day_key(now))
+        for prefix, shiny in (("异色", False), ("异色", False), ("星彩", False), ("", True),
+                              ("异色", True), ("星彩", True), ("星彩", True)):
+            tracker.add_catch("xysg", 1000, 1000, prefix=prefix, shiny=shiny, now=now)
+        self.assertEqual(tracker.catch_summary(), {"variant": 2, "star": 1, "shiny": 1,
+                                                   "variant_shiny": 1, "star_shiny": 2})
+
+    def test_catch_time_is_japan_time(self):
+        now = datetime(2026, 12, 2, 10, 0, 0, tzinfo=BEIJING)
+        tracker = SweepTracker(enabled=True, day=sweep_day_key(now))
+        entry = tracker.add_catch("xysg", 1000, 1000, prefix="异色", now=now)
+        self.assertEqual((entry["time"], entry["tz"]), ("11:00:00", "jst"))
+        reloaded = SweepTracker.from_data(tracker.to_data(), now=now)
+        self.assertEqual(reloaded.catches[0]["time"], "11:00:00")
+
+    def test_old_beijing_catch_time_is_converted_once(self):
+        catches = sanitize({"sweep": {"catches": [
+            {"id": "c1", "time": "23:30:00", "region": "xysg", "x": 1, "y": 1, "prefix": "异色"},
+            {"id": "c2", "time": "10:00", "region": "xysg", "x": 1, "y": 1, "prefix": "星彩"},
+            {"id": "c3", "time": "12:00:00", "tz": "jst", "region": "xysg", "x": 1, "y": 1}]}})["sweep"]["catches"]
+        self.assertEqual([c["time"] for c in catches], ["00:30:00", "11:00", "12:00:00"])
+        again = sanitize({"sweep": {"catches": catches}})["sweep"]["catches"]
+        self.assertEqual([c["time"] for c in again], ["00:30:00", "11:00", "12:00:00"])
 
     def test_stats_counts_and_uncovered_sorting(self):
         now = datetime(2026, 12, 2, 10, 0, 0, tzinfo=BEIJING)
