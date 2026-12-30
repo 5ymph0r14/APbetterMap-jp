@@ -112,7 +112,7 @@ p { margin:4px 0 0; color:var(--muted) }
 "use strict";
 const $ = id => document.getElementById(id);
 const canvas = $("map"), ctx = canvas.getContext("2d");
-const SIZE = 8192, LANDMARKS = new Set(["boss", "teleport-star", "custom"]);
+const SIZE = 8192;
 const tiles = new Map(), icons = new Map(), pointers = new Map();
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 let width = 1, height = 1, dpr = 1, zoom = .05, cx = SIZE / 2, cy = SIZE / 2;
@@ -655,9 +655,6 @@ function useState(next) {
     firstFix = true;
     selected = null;
     pois = [];
-    nearbyPois = false;
-    clearTimeout(poiPanTimer);
-    poiPanTimer = null;
     showMapNotices();
     categories = {};
     poiVersion = -1;
@@ -841,24 +838,10 @@ window.addEventListener("pageshow", () => {
   connect();
 });
 
-let nearbyPois = false, poiCenter, poiPanTimer;
-function poiCenterKey() {
-  return Math.floor(cx / 256) + ":" + Math.floor(cy / 256);
-}
-function refreshNearbyPois() {
-  if (!nearbyPois || poiPanTimer || !stream || poiCenter === poiCenterKey()) return;
-  poiPanTimer = setTimeout(() => {
-    poiPanTimer = null;
-    loadPois();
-  }, 500);
-}
 function showMapNotices(payload) {
-  const notices = [];
-  if (payload?.filtered) notices.push("PC 側の絞り込みで表示中");
-  if (payload?.nearby != null) notices.push(`ポイントが多いため、近くの ${payload.nearby} 件のみ表示`);
   const label = $("mapNotices");
-  label.textContent = notices.join(" · ");
-  label.hidden = !notices.length;
+  label.textContent = payload?.filtered ? "PC 側の絞り込みで表示中" : "";
+  label.hidden = !payload?.filtered;
 }
 async function loadPois() {
   const region = state.region;
@@ -866,13 +849,9 @@ async function loadPois() {
   clearTimeout(poiTimer);
   const request = ++poiRequest;
   try {
-    const centerKey = poiCenterKey();
-    const payload = await jsonRequest("/api/pois?region=" + encodeURIComponent(region) +
-      "&x=" + Math.round(cx) + "&y=" + Math.round(cy));
+    const payload = await jsonRequest("/api/pois?region=" + encodeURIComponent(region));
     if (request !== poiRequest || region !== state.region) return;
     poiVersion = payload.version;
-    poiCenter = centerKey;
-    nearbyPois = payload.nearby != null;
     showMapNotices(payload);
     pois = payload.points;
     categories = payload.categories;
@@ -1087,17 +1066,11 @@ function trimTiles() {
   trimImages(tiles, Math.max(TILE_LIMIT, visibleTiles.size + tileLoads), visibleTiles);
 }
 function drawPins() {
-  const cells = new Set(), [left, top] = screen(0, 0);
-  const spacing = zoom < .25 ? 28 : 23;
+  const [left, top] = screen(0, 0);
+  const limit = Math.max(9, Math.min(26, Math.round(52 * zoom)));
   hits = [];
   function draw(p) {
-    const meta = category(p);
-    if (zoom < .25 && p.id !== selected && !LANDMARKS.has(meta.group)) return;
-    const gx = p.x * zoom, gy = p.y * zoom;
-    const x = gx + left, y = gy + top;
-    const cell = Math.floor(gx / spacing) + ":" + Math.floor(gy / spacing);
-    if (cells.has(cell)) return;
-    cells.add(cell);
+    const x = p.x * zoom + left, y = p.y * zoom + top;
     if (x < -14 || y < -14 || x > width + 14 || y > height + 14) return;
     const path = iconPath(p);
     const entry = icons.get(path);
@@ -1107,12 +1080,14 @@ function drawPins() {
     if (entry && entry.image) {
       icons.delete(path);
       icons.set(path, entry);
-      const size = Math.max(22, entry.image.naturalWidth);
+      const full = Math.max(22, entry.image.naturalWidth);
+      const size = p.id === selected ? full : Math.min(limit, full);
       ctx.drawImage(entry.image, x - size / 2, y - size / 2, size, size);
     }
     else {
-      ctx.fillStyle = p.done ? "#525a67" : meta.color;
-      ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+      const radius = p.id === selected ? 9 : Math.min(9, limit / 2);
+      ctx.fillStyle = p.done ? "#525a67" : category(p).color;
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
     }
     if (p.id === selected) {
       ctx.strokeStyle = "#ebc57a";
@@ -1121,12 +1096,13 @@ function drawPins() {
     }
     hits.push({x,y,id:p.id});
   }
-  const point = selected && pois.find(p => p.id === selected);
-  if (point) draw(point);
-  for (const p of pois) {
-    if (p !== point) draw(p);
-    if (hits.length >= 400) break;
+  // 服务端按优先级从高到低排序，选中点最后画，避免被邻点盖住。
+  let point = null;
+  for (let i = pois.length - 1; i >= 0; i--) {
+    if (pois[i].id === selected) point = pois[i];
+    else draw(pois[i]);
   }
+  if (point) draw(point);
   trimImages(icons, ICON_LIMIT);
 }
 function drawPlayer(marker) {
@@ -1159,7 +1135,6 @@ function frame(now) {
   // 先排下一帧：本帧任何一步出错都不会让地图永久卡住。
   if (expired) return;
   frameId = requestAnimationFrame(frame);
-  refreshNearbyPois();
   if (canvas.clientWidth <= 0 || canvas.clientHeight <= 0) return;
   const nextWidth = canvas.clientWidth, nextHeight = canvas.clientHeight;
   const ratio = Math.min(window.devicePixelRatio || 1, MAX_DPR,
@@ -1258,7 +1233,7 @@ canvas.addEventListener("pointerup", event => {
   let nearest = null, distance = 17;
   for (const hit of hits) {
     const d = Math.hypot(hit.x - x, hit.y - y);
-    if (d < distance) { nearest = hit.id; distance = d; }
+    if (d <= distance) { nearest = hit.id; distance = d; }
   }
   tap = {x, y, now, timer:setTimeout(() => {
     tap = null;

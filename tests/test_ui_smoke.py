@@ -392,6 +392,75 @@ class UISmokeTests(unittest.TestCase):
         self.emit(("auto_done", (window.generation, FIX, "reading", perf_counter())))
         self.assertEqual(window.done, {book.id, astraxiom.id})
 
+    def test_minimap_done_is_independent_exact_persistent_and_undoable(self):
+        self.locate()
+        w = self.win
+        w.ensure_sidebar()
+        a = Point("a", "乌咪", "乌咪", FIX.x + 2, FIX.y)
+        b = Point("b", "坐骑挑战", "挑战", FIX.x + 122, FIX.y)
+        c = Point("c", "宝箱", "宝箱", FIX.x + 6, FIX.y)
+        self.emit(("pois", {REGION: POIIndex([a, b, c])}))
+        self.assertFalse(self.worker.minimap_targets)
+        self.press(w.minimap_done_button)
+        points = self.worker.minimap_targets[REGION]
+        self.assertEqual(points, (a, b))
+        self.emit(("auto_done", (w.generation, FIX, "chest", perf_counter())))
+        self.assertEqual(w.done, {"c"})
+        self.press(w.auto_done_buttons[0])
+        self.assertFalse(self.worker.auto_done_options[0])
+        event = ("minimap_done", (w.generation, FIX, points, (a, b), perf_counter()))
+        self.emit(event, event)
+        self.assertEqual(w.done, {"a", "b", "c"})
+        self.assertEqual(len(w.undo_stack), 3)
+        self.assertIn("2 件のポイント", w.done_feedback.get())
+        self.press(w.undo_button)
+        self.emit(event)
+        self.assertEqual(w.done, {"a", "c"})
+        self.assertEqual(UserStore(w.store.path).done(REGION), w.done)
+        w.lan = FakeLan(None)
+        w.lan.actions.put((REGION, "a", False))
+        w.drain_lan_actions(1)
+        w.lan = None
+        self.emit(event)
+        self.assertEqual(w.done, {"c"})
+        self.assertEqual(w.auto_undone[REGION], {"a", "b"})
+
+    def test_minimap_done_rejects_stale_wrong_region_hidden_and_filtered(self):
+        self.locate()
+        w = self.win
+        w.ensure_sidebar()
+        a = Point("a", "乌咪", "乌咪", FIX.x + 65, FIX.y)
+        b = Point("b", "探索挑战", "探索挑战", FIX.x - 112, FIX.y)
+        self.press(w.minimap_done_button)
+        self.emit(("pois", {REGION: POIIndex([a, b])}))
+        points = self.worker.minimap_targets[REGION]
+        other = Fix("xysg", FIX.x, FIX.y, 1.7, .8)
+        now = perf_counter()
+        self.emit(("minimap_done", (w.generation, FIX, points, (b,), now - 10)),
+                  ("minimap_done", (w.generation - 1, FIX, points, (b,), now)),
+                  ("minimap_done", (w.generation, other, points, (b,), now)))
+        old = ("minimap_done", (w.generation, FIX, points, points, now))
+        self.press(w.minimap_done_button)
+        self.emit(old)
+        self.press(w.minimap_done_button)
+        self.emit(old)
+        self.assertEqual(w.done, set())
+        w.store.hide_point(REGION, "a")
+        w.hidden_points_changed()
+        w.store.data["filters"]["探索挑战"] = False
+        points = self.worker.minimap_targets[REGION]
+        event = ("minimap_done", (w.generation, FIX, points, points, perf_counter()))
+        self.emit(event)
+        self.assertEqual(w.done, set())
+        w.store.data["filters"]["探索挑战"] = True
+        self.emit(event)
+        self.assertEqual(w.done, {"b"})
+        self.assertIn("探索挑战", w.done_feedback.get())
+        with patch.object(ui.messagebox, "askyesno", return_value=True):
+            w.clear_region_done()
+        self.emit(event)
+        self.assertEqual(w.done, set())
+
     def test_toolbar_overlay_hotkeys_theme_and_tooltip(self):
         w = self.win
         top = w.sidebar_button.master
@@ -512,6 +581,43 @@ class UISmokeTests(unittest.TestCase):
         label = tip.tip_label
         tip.destroy()
         self.assertFalse(label.winfo_exists())
+
+    def test_zoom_keeps_neighbor_clicks_and_selected_above_reused_pins(self):
+        w = self.win
+        w.set_region(REGION)
+        w.center = (4000, 4000)
+        left, right = (Point(str(i), "箱", "宝箱", 4000 + i, 4000) for i in (0, 6))
+        w.pois[REGION] = POIIndex([left, right])
+        c = w.canvas
+        for zoom, selected in ((1, left), (1.16, right), (.2, left), (1, right)):
+            w.selected = selected
+            w.draw_pins(lambda x, y: ui.screen_point(x, y, w.center, zoom, 600, 400),
+                        600, 400, zoom)
+            self.assertCountEqual(w.pin_items.values(), [left, right])
+            self.assertEqual(w.pin_items[c.find_withtag("pin")[-1]], selected)
+            for point in (left, right):
+                x = round(300 + (point.x - 4000) * zoom)
+                self.assertEqual(w.hit(SimpleNamespace(x=x, y=200)), point)
+
+    def test_zoom_high_dpi_edge_and_sidebar_keep_independent_sizes(self):
+        w = self.win
+        w.set_region(REGION)
+        w.center = (4000, 4000)
+        widgets.set_scale(2)
+        w.store.data["game_icons"] = False
+        w.refresh_pin_style()
+        edge = Point("edge", "箱", "宝箱", 3682, 4000)
+        w.pois[REGION] = POIIndex([edge])
+        sidebar = w.pin_image("宝箱")
+        self.assertEqual(sidebar.width(), 42)
+        for zoom in (1, .1, 1):
+            w.draw_pins(lambda x, y: ui.screen_point(x, y, w.center, zoom, 600, 400),
+                        600, 400, zoom)
+            self.assertEqual(list(w.pin_items.values()), [edge])
+            x0, _, x1, _ = w.canvas.bbox(next(iter(w.pin_items)))
+            self.assertGreater(x1, 0)
+            self.assertEqual(x1 - x0, 42 if zoom == 1 else 18)
+            self.assertIs(w.pin_image("宝箱"), sidebar)
 
     def test_search_map_filter_toggles_hidden_gather_pins(self):
         w = self.win

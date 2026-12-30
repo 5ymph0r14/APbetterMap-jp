@@ -14,7 +14,7 @@ from . import capture
 from .hotkey import hotkey_hint
 from .mapdata import REGIONS
 from .render import (LEGACY_PIN_STYLE, PresetOverlayViewport, SpawnViewport, pin,
-                     player_marker, screen_point, viewport_image)
+                     pin_size_limit, player_marker, screen_point, viewport_image)
 from .theme import C
 
 TRANSPARENT, TOPMOST, TOOLWINDOW, LAYERED, NOACTIVATE = 0x20, 0x8, 0x80, 0x80000, 0x08000000
@@ -464,9 +464,10 @@ class OverlayWindow:
                                     fill=C.ACCENT, outline=C.CANVAS)
                 points, done = pins(region, center, zoom, width, height)
                 style = self.pin_style()
-                for p in points:
+                limit = pin_size_limit(zoom)
+                for p in reversed(points):
                     x, y = screen_point(p.x, p.y, center, zoom, width, height)
-                    icon = pin(p.category, p.id in done, style)
+                    icon = pin(p.category, p.id in done, style, limit)
                     self.base.alpha_composite(icon, (round(x-icon.width/2), round(y-icon.height/2)))
             self.crop_key = crop_key
         image = self.base.copy()

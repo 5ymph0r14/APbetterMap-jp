@@ -101,6 +101,13 @@ def capture_pets(point):
                                if isinstance(entry, dict) and type(entry.get("petId")) in (str, int)))
 
 
+def pin_priority(point):
+    """从上到下排列。平移、缩放时保持同一叠放顺序。"""
+    return (point.category != "自定义标记",
+            CATEGORIES.get(point.category, FALLBACK)[0] not in LANDMARKS,
+            point.category, point.id)
+
+
 def decode(path):
     return decode_text(path.read_text(encoding="utf-8"))
 
@@ -180,41 +187,39 @@ class POIIndex:
         return (p for p, name, label in self.search_text if query in name or query in label)
 
     def visible(self, center, zoom, width, height, filters, done, hide_done, extras=(), selected=None,
-                allowed_ids=None, kibo_filter=None):
+                allowed_ids=None, padding=14, kibo_filter=None):
         x, y = center
-        dx, dy = (width/2+12)/zoom, (height/2+12)/zoom
+        dx, dy = (width/2+padding)/zoom, (height/2+padding)/zoom
         candidates = list(extras)
-        for ix in range(math.floor((x-dx)/CELL), math.floor((x+dx)/CELL)+1):
-            for iy in range(math.floor((y-dy)/CELL), math.floor((y+dy)/CELL)+1):
-                candidates.extend(self.grid.get((ix, iy), ()))
-        occupied = set()
-        ranked = []
+        columns = range(math.floor((x-dx)/CELL), math.floor((x+dx)/CELL)+1)
+        rows = range(math.floor((y-dy)/CELL), math.floor((y+dy)/CELL)+1)
+        if len(columns) * len(rows) > len(self.grid):
+            # 全图预览或窗口很窄时，避免遍历大量空格。
+            candidates.extend(self.points)
+        else:
+            for ix in columns:
+                for iy in rows:
+                    candidates.extend(self.grid.get((ix, iy), ()))
+        result = []
         for p in candidates:
             if abs(p.x-x) > dx or abs(p.y-y) > dy:
                 continue
-            landmark = CATEGORIES.get(p.category, FALLBACK)[0] in LANDMARKS
             if allowed_ids is not None:
-                # 搜索筛选时缩小也保留（防重叠格子仍限制密度），方便一眼看全图分布。
-                if p.id not in allowed_ids or (hide_done and p.id in done and p != selected):
+                if p.id not in allowed_ids:
                     continue
-            elif p != selected and (not shown(p, filters, kibo_filter)
-                                    or (hide_done and p.id in done) or (zoom < .25 and not landmark)):
+            elif p != selected and not shown(p, filters, kibo_filter):
                 continue
-            # 排序只看固定优先级，不看离视图中心多远：移动时显示哪些点保持稳定，不会闪。
-            ranked.append((p != selected, not landmark, p.category, p.id, p))
-        if allowed_ids is None and selected and all(entry[-1] != selected for entry in ranked):
-            if abs(selected.x-x) <= dx and abs(selected.y-y) <= dy:
-                ranked.append((False, False, "", selected.id, selected))
-        result = []
-        spacing = 23 if zoom >= .25 else 28
-        for *_, p in sorted(ranked, key=lambda entry: entry[:-1]):
-            # 防重叠格子按地图绝对坐标划分（不随视图中心平移），同理避免闪烁。
-            cell = (math.floor(p.x*zoom/spacing), math.floor(p.y*zoom/spacing))
-            if cell not in occupied:
-                result.append(p)
-                occupied.add(cell)
-                if len(result) == 400:
-                    break
+            if hide_done and p.id in done and p != selected:
+                continue
+            result.append(p)
+        # 缩小只调整图标尺寸。按缩放后的网格去重会让相邻点在放大时反而消失。
+        result.sort(key=pin_priority)
+        if selected and abs(selected.x-x) <= dx and abs(selected.y-y) <= dy:
+            if selected in result:
+                result.remove(selected)
+            elif allowed_ids is not None:
+                return result
+            result.insert(0, selected)
         return result
 
     def nearby(self, x, y, filters, done, limit=10, kibo_filter=None):

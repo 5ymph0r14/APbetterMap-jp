@@ -54,11 +54,13 @@ class PointTests(unittest.TestCase):
         self.assertEqual([(p.id, direction) for p, _, direction in result], [("b", "北東"), ("c", "東")])
         self.assertAlmostEqual(result[0][1], math.sqrt(8))
 
-    def test_visible_thins_and_preserves_selection(self):
+    def test_visible_filters_and_preserves_selection(self):
         center = (1100, 3700)
         visible = self.index.visible(center, .5, 900, 650, {}, set(), False)
         self.assertTrue(visible)
-        self.assertLessEqual(len(visible), 400)
+        expected = {p for p in self.index.points if enabled(p.category, {})
+                    and abs(p.x - center[0]) * .5 <= 450 and abs(p.y - center[1]) * .5 <= 325}
+        self.assertTrue(expected.issubset(visible))
         point = visible[0]
         self.assertNotIn(point, self.index.visible(center, .5, 900, 650, {}, {point.id}, True))
         self.assertIn(point, self.index.visible(center, .1, 900, 650, {}, set(), False, selected=point))
