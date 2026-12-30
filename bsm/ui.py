@@ -24,7 +24,7 @@ from .hotkey import GlobalHotkey, event_hotkey, hotkey_hint
 from .i18n import ja
 from .locator import FOG_STATE
 from .mapdata import clear_tiles, REGIONS, SIZE
-from . import migrate
+from . import migrate, minimap_done
 from .overlay import OverlayWindow, WARNING, short_tracker_status
 from .kibo_attributes import (ATTRIBUTE_ORDER, FILTER_CATEGORY as KIBO_FILTER_CATEGORY, ICON_PREFIX as ELEMENT_ICON_PREFIX,
                               filter_key, icon_key, load_icon)
@@ -32,7 +32,8 @@ from .poi import POIIndex, Point, enabled
 from .regions import region_revision, regions_if_ready, set_ready_listener
 from .render import (GAME_PIN_STYLE, LEGACY_PIN_STYLE, METERS_PER_PIXEL, SpawnViewport,
                      clear_region_render_cache,
-                     clipped_route, pin, player_marker, preset_route_layer, scale_pill, screen_point, viewport_image)
+                     clipped_route, pin, pin_size_limit, player_marker, preset_route_layer, scale_pill,
+                     screen_point, viewport_image)
 from .explore import SCAN_METERS_STEP
 from .sweep import (SPAWN_RANGE_METERS, SweepTracker, catch_image_path, delete_catch_image,
                     save_catch_image, spawn_layer)
@@ -89,6 +90,7 @@ DONE_RADIUS_METERS = 20
 DONE_UNDO_SECONDS = 10
 DONE_FEEDBACK_MS = 2000
 AUTO_DONE_LABEL = "探索済み自動化（宝箱/謎解き/星の律動）"
+MINIMAP_DONE_LABEL = "ミニマップのチェックを同期（ウミィ／チャレンジ）"
 # 毎日リポップしうる宝箱（「宝箱の出現候補」）。探索済みをまとめて解除できるようにする
 REPOP_CHEST_CATEGORY = "宝箱刷新候选"
 REPOP_CHEST_CLEAR_LABEL = "リポップ宝箱の探索状態をクリア"
@@ -479,6 +481,11 @@ class MapWindow:
         self.game_icons_button = Pill(layer_actions, self.toggle_game_icons, "ゲームアイコン", compact=True)
         self.game_icons_button.pack(side="left")
         self.add_auto_done_button(self.layers).pack(anchor="w", pady=(0, px(4)))
+        self.minimap_done_button = Pill(self.layers, self.toggle_minimap_done, compact=True)
+        self.minimap_done_button.tip = ("マップを移動中、ウミィやチャレンジのアイコンの右下にある完了のチェックが"
+                                        "はっきり見えたときだけ探索済みにします。Ctrl+Z で戻したポイントは、ソフトを閉じるまで自動では探索済みにしません。")
+        self.minimap_done_button.pack(anchor="w", pady=(0, px(4)))
+        self.sync_minimap_done()
         Pill(self.layers, self.clear_repop_chests, REPOP_CHEST_CLEAR_LABEL, compact=True).pack(
             anchor="w", pady=(0, px(4)))
         self.game_icons_button.update_label("ゲームアイコン", self.store.data["game_icons"])
@@ -1286,14 +1293,14 @@ class MapWindow:
         self.jump(Point(entry["id"], entry["name"] or ja(entry["prefix"]) or "輝き", CATCH_CATEGORY,
                         entry["x"], entry["y"]))
 
-    def pin_image(self, category, done=False):
-        key = category, done
+    def pin_image(self, category, done=False, limit=None):
+        key = category, done, limit
         if key not in self.pin_images:
             image = None
             if category.startswith(ELEMENT_ICON_PREFIX):
                 image = load_icon(category)
             if image is None:
-                image = pin(*key, self.pin_style())
+                image = pin(category, done, self.pin_style(), limit)
             if widgets.SCALE > 1.05:  # 高分屏下图标同比放大
                 size = round(image.width * widgets.SCALE)
                 image = image.resize((size, size), resample=3)  # 3 = LANCZOS
@@ -1381,6 +1388,8 @@ class MapWindow:
             action(value)
         else:
             self.store.data["filters"].update(dict.fromkeys(action, value))
+            if any(c in minimap_done.KINDS for c in action):
+                self.sync_minimap_done()
         self.layers_changed()
 
     def toggle_hide_done(self):
@@ -1489,6 +1498,7 @@ class MapWindow:
         self.sweep_stats_cache.clear()
         self.sync_sweep_worker()
         self.sync_auto_done()
+        self.sync_minimap_done()
         self.sync_special_kibo()
         self.sweep_changed()
         self.refresh_sweep_ui()
@@ -1715,6 +1725,7 @@ class MapWindow:
 
     def hidden_points_changed(self):
         self.update_poi_index(self.region)
+        self.sync_minimap_done()
         self.select_point(None)
         self.refresh_extras()
         self.last_nearby = float("-inf")
@@ -1923,8 +1934,12 @@ class MapWindow:
                 or now - sampled > FIX_MAX_AGE):
             return
         excluded = self.done | self.auto_undone.get(self.region, set())
+        filters = self.store.data["filters"]
+        if self.store.data["minimap_done"]:
+            # 开启勾选同步后，奖励文字不能代替乌咪的完成勾。
+            filters = {**filters, "乌咪": False}
         candidate = nearest_auto_candidate(self.pois.get(self.region), fix, self.region,
-                                           self.store.data["filters"], excluded, hint)
+                                           filters, excluded, hint)
         if candidate is None:
             logging.debug("探索済み自動化：周辺に一致する未探索ポイントがありません（%s）", hint)
             return
@@ -1934,8 +1949,34 @@ class MapWindow:
         self.last_hotkey_mark = now, self.undo_stack[-1], point
         self.show_done_feedback(f"✓ 探索済み自動化：{point.name}（{distance:.0f} m）", now, point)
 
+    def mark_minimap_done(self, generation, fix, points, hits, sampled):
+        now = perf_counter()
+        if (not self.store.data["minimap_done"] or generation != self.generation
+                or fix.region != self.region or not 0 <= now - sampled <= FIX_MAX_AGE
+                or points is not self.worker.minimap_targets.get(self.region)):
+            return
+        excluded = self.store.hidden(self.region) | self.auto_undone.get(self.region, set())
+        marked = []
+        for point in hits:
+            if (point.id in excluded or point not in points
+                    or not enabled(point.category, self.store.data["filters"])
+                    or not self.store.set_done(self.region, point.id, True)):
+                continue
+            self.undo_stack.append((self.region, point.id, False))
+            self.auto_marked.add((self.region, point.id))
+            marked.append(point)
+        if marked:
+            self.schedule_save()
+            self.refresh_completion(self.selected in marked)
+            self.last_hotkey_mark = now, self.undo_stack[-1], marked[-1]
+            label = marked[-1].name if len(marked) == 1 else f"{len(marked)} 件のポイント"
+            self.show_done_feedback(f"✓ ミニマップで完了：{label}", now, marked[-1])
+
     def remember_auto_undo(self, region, point_id):
-        if (region, point_id) in getattr(self, "auto_marked", ()):
+        # 用户也可能取消上次运行就已保存的勾。
+        if ((region, point_id) in getattr(self, "auto_marked", ())
+                or (self.store.data["minimap_done"] and any(
+                    p.id == point_id for p in self.worker.minimap_targets.get(region, ())))):
             self.auto_undone.setdefault(region, set()).add(point_id)
 
     def undo_hotkey_mark(self, now):
@@ -2038,6 +2079,9 @@ class MapWindow:
         done = self.store.done(region)
         if done and self.save_region_done(region, ()):
             self.undo_stack.append((region, None, done))
+            if self.store.data["minimap_done"]:
+                self.auto_undone.setdefault(region, set()).update(
+                    p.id for p in self.worker.minimap_targets.get(region, ()) if p.id in done)
             if self.draw_mode:
                 self.set_draw_mode(None)
             self.last_hotkey_mark = None
@@ -2456,18 +2500,21 @@ class MapWindow:
                        "group_hint")
         for heading, lines in (
                 ("更新内容", (
-                    "本家 v1.9.1 の変更を取り込みました：アップデートカードに「最新版を自動でダウンロードし、閉じるときにインストール」を"
-                    "追加しました（初期設定はオフ）。オンにすると、起動時に見つけた最新版を自動でダウンロードし、ソフトを閉じるときにインストールします。",
+                    "本家 v1.9.1 および v1.9.2 の変更を取り込みました。",
+                    "マップを拡大・縮小したときに、一部のピンが消える問題を直しました。縮小するとアイコンを小さくして、表示中のポイントを残します。",
+                    "表示タブで「ミニマップのチェックを同期（ウミィ／チャレンジ）」をオンにできるようになりました。ミニマップのアイコンの右下にある完了のチェックを3回続けて見つけると、マップのポイントを探索済みにします。",
+                    "同期をオンにすると、ウミィは完了のチェックだけで判定します。誤って探索済みになったときはCtrl+Zで戻せます。戻したポイントは、ソフトを閉じるまで自動では探索済みにしません。",
+                    "アップデートカードに「最新版を自動でダウンロードし、閉じるときにインストール」を追加しました。オンにすると、起動時に見つけた最新版を自動でダウンロードし、ソフトを閉じるときにインストールします。",
                     "最新版があるのにダウンロードできないときは、その旨と対処をアップデートカードに表示するようにしました。",
-                    "キボ周回タブの「今日の特殊キボ」を、異彩・星彩・輝き・異彩＋輝き・星彩＋輝きの 5 つに分けて数えるようにしました。"
-                    "これまで異彩＋輝きは異彩と輝きの両方に数えていましたが、それぞれ別の区分になります。今日までの記録もそのまま分け直されます。",
-                    "捕獲記録やスクリーンショットの時刻、保存済みルートの作成日時、ログなどの時刻を日本時間で記録するようにしました"
-                    "（これまでは北京時間で、1 時間遅れていました）。以前の記録の時刻も、初回起動時に日本時間に直します。")),
+                    "キボ周回タブの「今日の特殊キボ」を、異彩・星彩・輝き・異彩＋輝き・星彩＋輝きの 5 つに分けて数えるようにしました。（日本語版独自機能）",
+                    "一部の時刻が北京時間のまま扱われていた問題を修正しました。（日本語版独自機能）")),
                 ("ご利用にあたって", (
                     "文字認識には Windows の日本語 OCR を使います。日本語環境の Windows には通常入っています。"
                     "動かない場合は、リリースページの手順でインストールしてください。",
                     "開けても星識の経験値がもらえない宝箱（宝箱の出現候補など）は、探索済み自動化の対象外です。")),
                 ("残っている可能性のある問題", (
+                    "ポイントが密集している場所では、縮小するとピンが重なります。拡大すると選びやすくなります。",
+                    "ミニマップのアイコンが隠れていたり、ミニマップの縁に近かったりすると、完了のチェックを見落とすことがあります。",
                     "排他的フルスクリーンでは測定できません。ウィンドウモードかボーダーレスで起動してください。",
                     "捕獲結果の文字認識、宝箱の探索済み自動化、特殊キボ通知は、エフェクトや遮蔽物があると検出漏れが起こる場合があります。",
                     "背景が明るい場面などでは、日本語の文字の読み取りに失敗することがあります。"))):
@@ -2807,8 +2854,17 @@ class MapWindow:
         self.drag_origin = None
 
     def hit(self, event):
-        items = self.canvas.find_overlapping(event.x, event.y, event.x, event.y)
-        return next((self.pin_items[item] for item in reversed(items) if item in self.pin_items), None)
+        c = self.canvas
+        items = c.find_overlapping(event.x, event.y, event.x, event.y)
+        # 先看距离，再以图层顺序打破平局，避免上层图标拦住相邻点的点击。
+        best, distance = None, math.inf
+        for item in reversed(items):
+            if item in self.pin_items:
+                x, y = c.coords(item)[:2]
+                d = (x - event.x)**2 + (y - event.y)**2
+                if d < distance:
+                    best, distance = self.pin_items[item], d
+        return best
 
     def double(self, event):
         self.drag_origin = None
@@ -3366,6 +3422,24 @@ class MapWindow:
         for button in self.auto_done_buttons:
             button.update_label(AUTO_DONE_LABEL, active)
         self.publish_auto_done_options()
+
+    def toggle_minimap_done(self):
+        active = not self.store.data["minimap_done"]
+        self.store.data["minimap_done"] = active
+        if active:
+            self.resume_optional("ミニマップのチェック")
+            self.tracking_notice("ミニマップのチェックの同期をオンにしました。ウミィとチャレンジの右下のチェックを認識します")
+        self.sync_minimap_done()
+        self.schedule_save()
+
+    def sync_minimap_done(self):
+        active = self.store.data["minimap_done"]
+        self.minimap_done_button.update_label(MINIMAP_DONE_LABEL, active)
+        # 整体替换只读点位快照。切换开关、筛选或重载后，旧快照的排队事件失效。
+        self.worker.minimap_targets = {
+            region: tuple(p for p in index.points if p.category in minimap_done.KINDS)
+            for region, index in self.source_pois.items()
+        } if active else {}
 
     def toggle_special_kibo(self, key):
         self.store.data[key] = not self.store.data[key]
@@ -4461,6 +4535,7 @@ class MapWindow:
                         self.request_draw()
                 elif event == "pois":
                     self.source_pois = payload
+                    self.sync_minimap_done()
                     self.spawn_layers = {}
                     self.spawn_revision += 1
                     Thread(target=lambda indexes=payload: self.build_spawn_layers(indexes), daemon=True).start()
@@ -4530,6 +4605,8 @@ class MapWindow:
                     self.record_catch(*payload)
                 elif event == "auto_done":
                     self.mark_auto_done(*payload)
+                elif event == "minimap_done":
+                    self.mark_minimap_done(*payload)
                 elif event == "frame":
                     generation, fix, state, elapsed, fps, heading = payload
                     if generation != self.generation:
@@ -5250,47 +5327,49 @@ class MapWindow:
                     c.coords(line, *points[i], *points[i+1])
                 c.itemconfigure(line, fill=fill, state="normal" if i < segments else "hidden")
 
-    def visible_pins(self, region, center, zoom, width, height, selected=None):
+    def visible_pins(self, region, center, zoom, width, height, selected=None, padding=14):
         index = self.pois.get(region)
         extras = self.extra_points(region)
         done = self.store.done(region)
         filters = self.store.data["filters"]
         allowed = self.search_allowed_ids if region == self.region else None
-        if index is None and allowed is not None:
+        if index is None:
             index = POIIndex(())
-        if index:
-            points = index.visible(center, zoom, width, height, filters, done,
-                                   self.hide_done.get(), extras, selected, allowed,
-                                   kibo_filter=self.store.data["kibo_filter"])
-        else:
-            points = [p for p in extras if enabled(p.category, filters) or p == selected]
+        points = index.visible(center, zoom, width, height, filters, done,
+                               self.hide_done.get(), extras, selected, allowed, padding,
+                               kibo_filter=self.store.data["kibo_filter"])
         return points, done
 
     def draw_pins(self, screen, width, height, zoom):
         c = self.canvas
-        points, done = self.visible_pins(self.region, self.center, zoom, width, height, self.selected)
-        existing = {p.id: item for item, p in self.pin_items.items()}
+        points, done = self.visible_pins(self.region, self.center, zoom, width, height,
+                                         self.selected, padding=px(14))
+        # 按从上到下的顺序复用画布项。只在数量增加时调整层级，选中点始终在最上方。
+        existing = iter(self.pin_items)
         self.pin_items = {}
+        above = self.ring
+        limit = pin_size_limit(zoom)
+        c.itemconfigure(self.ring, state="hidden")
         for p in points:
-            photo = self.pin_image(p.category, p.id in done)
-            item = existing.pop(p.id, None)
+            selected = p == self.selected
+            photo = self.pin_image(p.category, p.id in done, None if selected else limit)
+            item = next(existing, None)
             x, y = screen(p.x, p.y)
             if item is None:
                 item = c.create_image(x, y, image=photo, tags=("pin",))
-                c.tag_lower(item, self.ring)
+                c.tag_lower(item, above)
             else:
                 c.coords(item, x, y)
                 if c.itemcget(item, "image") != str(photo):
                     c.itemconfigure(item, image=photo)
             self.pin_items[item] = p
-        for item in existing.values():
+            above = item
+            if selected:
+                radius = max(13, photo.width() / 2)
+                c.coords(self.ring, x-radius, y-radius, x+radius, y+radius)
+                c.itemconfigure(self.ring, state="normal")
+        for item in existing:
             c.delete(item)
-        if self.selected in points:
-            x, y = screen(self.selected.x, self.selected.y)
-            c.coords(self.ring, x-13, y-13, x+13, y+13)
-            c.itemconfigure(self.ring, state="normal")
-        else:
-            c.itemconfigure(self.ring, state="hidden")
 
     def cancel_timers(self, event):
         if event.widget is not self.root:
