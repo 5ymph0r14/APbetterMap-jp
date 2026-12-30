@@ -278,7 +278,7 @@ class UISmokeTests(unittest.TestCase):
             card.open()
             checked(True)
             self.assertEqual(card.state, "idle")  # 初期設定では通知だけで、自動ではダウンロードしない
-            self.assertTrue(self.pills(card.card, "○ 新しい版を自動でダウンロードし、閉じるときにインストール"))
+            self.assertTrue(self.pills(card.card, "○ 最新版を自動でダウンロードし、閉じるときにインストール"))
             card.toggle_auto()
             card.check(quiet=True)
             checked(True)

@@ -1,7 +1,7 @@
 """「アップデート」カード：新しいバージョンの確認、ダウンロード、インストール。
 
 確認先とダウンロード元は日本語版の GitHub リリースだけ（本家の Mirror酱・CDK と更新元の選択は使わない）。
-「新しいバージョンを自動でダウンロード」をオンにすると、起動時の確認で見つけた新しい版をダウンロードし、ソフトを閉じるときにインストールする（初期設定はオフ）。
+「最新版を自動でダウンロードし、閉じるときにインストール」をオンにすると、起動時の確認で見つけた最新版をダウンロードし、ソフトを閉じるときにインストールする（初期設定はオフ）。
 通信とディスクの処理はバックグラウンドのスレッドで行い、結果はキュー経由で Tk のスレッドに返す（poll はメインウィンドウが呼ぶ）。
 """
 import logging
@@ -217,7 +217,7 @@ class UpdateCard:
                     # 新しい版はあるのに、自動アップデート用のファイル（SHA-256 付き）が見つからないとき
                     self.message_label.configure(text=f"{self.message}\nGitHub から配布ファイルを取得できませんでした。"
                                                       "もう一度確認するか、リリースページから手動でダウンロードしてください。")
-        self.auto_pill.update_label(("● " if self.auto else "○ ") + "新しい版を自動でダウンロードし、閉じるときにインストール", self.auto)
+        self.auto_pill.update_label(("● " if self.auto else "○ ") + "最新版を自動でダウンロードし、閉じるときにインストール", self.auto)
         if self.newer:
             self.notes.configure(state="normal")
             self.notes.delete("1.0", "end")
