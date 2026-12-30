@@ -16,7 +16,7 @@ from .explore import ExploreGrid, cell_point, playable_mask, scan_radius
 from .imageio import imwrite_any
 from .mapdata import ROOT, SIZE
 from .render import METERS_PER_PIXEL, PALETTES, spawn_overlay_png
-from .store import BEIJING, DEFAULT_FOOT_RADIUS, DEFAULT_MOUNT_RADIUS, _clean_sweep, accepted_game_day
+from .store import BEIJING, JST, DEFAULT_FOOT_RADIUS, DEFAULT_MOUNT_RADIUS, _clean_sweep, accepted_game_day
 
 SPAWN_RANGE_METERS = 40
 SWEEP_RADIUS_METERS = DEFAULT_MOUNT_RADIUS
@@ -73,12 +73,11 @@ def sweep_day_key(now=None):
 
 
 def _time_text(now=None):
-    dt = now if now is not None else datetime.now(BEIJING)
+    """捕獲記録の時刻（日本時間）。"""
+    dt = now if now is not None else datetime.now(JST)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=BEIJING)
-    else:
-        dt = dt.astimezone(BEIJING)
-    return dt.strftime("%H:%M:%S")
+    return dt.astimezone(JST).strftime("%H:%M:%S")
 
 
 def radius_px(region, radius_m=SWEEP_RADIUS_METERS):
@@ -318,6 +317,7 @@ class SweepTracker:
             "id": catch_id or uuid.uuid4().hex[:12],
             "day": self.day,
             "time": _time_text(now),
+            "tz": "jst",
             "region": region,
             "x": round(min(float(SIZE), max(0.0, float(x))), 1),
             "y": round(min(float(SIZE), max(0.0, float(y))), 1),
@@ -365,11 +365,14 @@ class SweepTracker:
 
     def catch_summary(self):
         catches = self.today_catches()
+        # 1 日の上限は組み合わせごとに数えられるので、異彩＋輝き・星彩＋輝きは単独の区分と分ける
+        kinds = [(c.get("prefix") or "", bool(c.get("shiny"))) for c in catches]
         return {
-            "total": len(catches),
-            "shiny": sum(1 for c in catches if c.get("shiny")),
-            "star": sum(1 for c in catches if c.get("prefix") == "星彩"),
-            "variant": sum(1 for c in catches if c.get("prefix") == "异色"),
+            "variant": kinds.count(("异色", False)),
+            "star": kinds.count(("星彩", False)),
+            "shiny": kinds.count(("", True)),
+            "variant_shiny": kinds.count(("异色", True)),
+            "star_shiny": kinds.count(("星彩", True)),
         }
 
     def area_fraction(self, region, index):

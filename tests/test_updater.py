@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import zipfile
 
 from bsm import config, update, updater
+from bsm.update_card import UpdateCard
 
 
 def reply(payload):
@@ -90,6 +91,14 @@ def package(files):
 
 NEW = {"APbetterMap.exe": "new exe", "_internal/a.dll": "new a", "maps/tiles/1.png": "new tile",
        "maps/tiles/same.png": "same", "説明.txt": "new"}
+
+
+class AutoSettingTests(unittest.TestCase):
+    def test_auto_download_setting(self):
+        for settings, expected in (({}, False), ({"update_auto": True}, True), ({"update_auto": "bad"}, False),
+                                   ({"mirror_auto": True}, False)):  # 本家の Mirror酱 の設定は使わない
+            card = UpdateCard(Mock(settings=settings))
+            self.assertIs(card.auto, expected)
 
 
 class InstallTests(unittest.TestCase):

@@ -1020,8 +1020,9 @@ class MapWindow:
         fraction = self.sweep.area_fraction(self.region, self.source_pois.get(self.region))
         percentage = "—" if fraction is None else f"{fraction:.0%}"
         self.sweep_info.configure(text=f"巡回済み {percentage} · キボ/ボス {covered}/{total} · 毎日 5:00（日本時間）にリセット\n"
-                                       f"今日の特殊キボ {summary['total']}（{ja('异色')} {summary['variant']} / "
-                                       f"星彩 {summary['star']} / 輝き {summary['shiny']}）")
+                                       f"今日の特殊キボ\n{ja('异色')} {summary['variant']} / 星彩 {summary['star']} / "
+                                       f"輝き {summary['shiny']}\n{ja('异色')}＋輝き {summary['variant_shiny']} / "
+                                       f"星彩＋輝き {summary['star_shiny']}")
         origin = (self.fix.x, self.fix.y) if self.fix else self.center
         distance = lambda p: math.hypot(p.x - origin[0], p.y - origin[1])
         points = sorted(stats["uncovered"], key=distance)
@@ -1201,7 +1202,7 @@ class MapWindow:
         index = self.catch_choice.current()
         selected = self.gallery_catches[index]["id"] if index >= 0 else None
         self.gallery_catches = sorted(self.sweep.catches,
-                                      key=lambda c: (c["day"], c["time"] < "04:00", c["time"]),
+                                      key=lambda c: (c["day"], c["time"] < "05:00", c["time"]),
                                       reverse=True)
         self.catch_choice.configure(values=[f"{c['day']} {c['time']}  "
                                             f"{c['name'] or ja(c['prefix']) or '輝き'} · {REGIONS[c['region']]}"
@@ -1439,8 +1440,8 @@ class MapWindow:
     def export_progress(self):
         """导出完成记录和自定义标记（用户点按钮才弹出保存对话框）。"""
         from tkinter import filedialog
-        from .store import beijing_now
-        name = f"APbetterMap進捗-{beijing_now()[:10]}.json"
+        from .store import japan_now
+        name = f"APbetterMap進捗-{japan_now()[:10]}.json"
         path = filedialog.asksaveasfilename(parent=self.root, title="進捗をエクスポート", initialfile=name,
                                             defaultextension=".json", filetypes=[("進捗ファイル", "*.json")])
         if not path:
@@ -2455,15 +2456,13 @@ class MapWindow:
                        "group_hint")
         for heading, lines in (
                 ("更新内容", (
-                    "元の中国語版 v1.9.0 の変更を取り込みました：オーバーレイを表示したままでも捕獲結果を判定できるようになりました"
-                    "（「キャプチャから隠す」をオンにする必要はなくなりました）。オーバーレイの「探索済み」の通知が下のほうに出るようになり、"
-                    "中央のポイントが隠れなくなりました。",
-                    "元の中国語版 v1.9.0 にはブラウザ版クラウドゲーム（中国版のみ）への対応も含まれていますが、日本ではクラウド版が提供されていないため、"
-                    "日本語版では無効にしています（自動で認識せず、「ウェブ版クラウドゲームを開く」ボタンも表示しません）。",
-                    "アプリ内アップデートに対応しました。新しいバージョンがあるとステータスバーに通知が出て、「アップデート」カードから"
-                    "ダウンロードとインストールができます。ダウンロード元は日本語版の GitHub リリースだけで、進捗・設定・マップはそのまま残ります。",
-                    "異彩・星彩のキボの名前を「星彩のアルマロ」のように記録するようにしました（これまでは「星彩」だけになっていました）。",
-                    "農園の「設備管理」の画面を、捕獲結果として誤って記録しないようにしました。")),
+                    "本家 v1.9.1 の変更を取り込みました：アップデートカードに「新しい版を自動でダウンロードし、閉じるときにインストール」を"
+                    "追加しました（初期設定はオフ）。オンにすると、起動時に見つけた新しい版を自動でダウンロードし、ソフトを閉じるときにインストールします。",
+                    "新しい版はあるのにダウンロードできないときは、その旨と対処をアップデートカードに表示するようにしました。",
+                    "キボ周回タブの「今日の特殊キボ」を、異彩・星彩・輝き・異彩＋輝き・星彩＋輝きの 5 つに分けて数えるようにしました。"
+                    "これまで異彩＋輝きは異彩と輝きの両方に数えていましたが、それぞれ別の区分になります。今日までの記録もそのまま分け直されます。",
+                    "捕獲記録やスクリーンショットの時刻、保存済みルートの作成日時、ログなどの時刻を日本時間で記録するようにしました"
+                    "（これまでは北京時間で、1 時間遅れていました）。以前の記録の時刻も、初回起動時に日本時間に直します。")),
                 ("ご利用にあたって", (
                     "文字認識には Windows の日本語 OCR を使います。日本語環境の Windows には通常入っています。"
                     "動かない場合は、リリースページの手順でインストールしてください。",

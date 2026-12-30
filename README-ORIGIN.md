@@ -80,7 +80,7 @@
 2. 运行 `APbetterMap.exe`。首次运行会生成约 250 MB 地图缓存（十几秒）。
 3. 游戏用**窗口或无边框全屏**，保持左上角小地图可见，几秒内即可定位。
 
-- 更新：有新版时底部会提示，点开「软件更新」即可下载、校验并自动替换，进度保留。默认从 GitHub 免费下载；有 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=APbetterMap&source=APbetterMap_readme) CDK 的可以填进去高速下载。
+- 更新：有新版时底部会提示，点开「软件更新」即可下载、校验并自动替换，进度保留。更新来源二选一：GitHub（免费，默认），或 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=APbetterMap&source=APbetterMap_readme)（填入 CDK，国内更快）。打开「有新版时自动下载」后，会按所选来源下载，关闭软件时自动装好。
 - 手动更新：覆盖到原文件夹即可保留进度；装到新文件夹时会自动发现旧版进度并提示导入。
 - 卸载：设置、缓存、记录和日志都在 exe 所在文件夹里，删除该文件夹即可。
 - exe 未签名，Windows 可能提示「未知发布者」。请确认文件来自本项目的 GitHub Releases 后再运行。

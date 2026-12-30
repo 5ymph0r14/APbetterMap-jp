@@ -1,4 +1,4 @@
-"""设置和北京时间日志。"""
+"""设置和日志（日本語版は日本時間）。"""
 from datetime import datetime, timedelta, timezone
 import json
 import logging
@@ -145,9 +145,9 @@ def _write(settings):
         fsutil.discard(temporary)
 
 
-class BeijingFormatter(logging.Formatter):
+class JapanFormatter(logging.Formatter):
     def formatTime(self, record, datefmt=None):
-        return datetime.fromtimestamp(record.created, timezone(timedelta(hours=8))).isoformat(
+        return datetime.fromtimestamp(record.created, timezone(timedelta(hours=9))).isoformat(
             sep=" ", timespec="milliseconds")
 
 
@@ -159,5 +159,5 @@ def setup_logging(console=False):
     if console:
         handlers.append(logging.StreamHandler())
     for handler in handlers:
-        handler.setFormatter(BeijingFormatter("%(asctime)s %(levelname)s %(message)s"))
+        handler.setFormatter(JapanFormatter("%(asctime)s %(levelname)s %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=handlers)

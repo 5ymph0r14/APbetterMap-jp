@@ -24,6 +24,7 @@ from .regions import _asset_root
 from .hotkey import DEFAULT_DONE_KEY, DEFAULT_OVERLAY_KEY, parse_hotkey
 
 BEIJING = timezone(timedelta(hours=8))
+JST = timezone(timedelta(hours=9))
 EXPORT_KIND = "APbetterMap-progress"
 PROGRESS_KEYS = ("done", "markers", "drawings")
 
@@ -32,8 +33,12 @@ def beijing_now():
     return datetime.now(BEIJING).isoformat(timespec="seconds")
 
 
+def japan_now():
+    return datetime.now(JST).isoformat(timespec="seconds")
+
+
 def _stamp():
-    return datetime.now(BEIJING).strftime("%Y%m%d-%H%M%S")
+    return datetime.now(JST).strftime("%Y%m%d-%H%M%S")
 
 
 def overlay_defaults():
@@ -427,6 +432,21 @@ def _valid_day(value):
     return True
 
 
+def _beijing_to_jst_time(text):
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})(:\d{2})?", text.strip())
+    if not match or int(match.group(1)) > 23:
+        return text
+    return f"{(int(match.group(1)) + 1) % 24:02d}:{match.group(2)}{match.group(3) or ''}"
+
+
+def _beijing_to_jst_datetime(text):
+    try:
+        dt = datetime.strptime(text.strip(), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return text
+    return (dt + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+
+
 def _clean_sweep(raw):
     result = sweep_defaults()
     if not isinstance(raw, dict):
@@ -448,6 +468,10 @@ def _clean_sweep(raw):
                 continue
             cid = entry.get("id")
             ctime = entry.get("time")
+            jst = entry.get("tz") == "jst"
+            if isinstance(ctime, str) and not jst:
+                # 以前の記録は北京時間なので日本時間（+1 時間）に直す
+                ctime = _beijing_to_jst_time(ctime)
             catch_day = entry.get("day", result["day"])
             if not isinstance(catch_day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", catch_day):
                 catch_day = ""
@@ -474,6 +498,7 @@ def _clean_sweep(raw):
                 kept_catches.append({
                     "id": cid, "day": catch_day,
                     "time": ctime[:16],
+                    "tz": "jst",
                     "region": region,
                     "x": round(min(float(SIZE), max(0.0, float(x))), 1),
                     "y": round(min(float(SIZE), max(0.0, float(y))), 1),
@@ -515,9 +540,11 @@ def _clean_saved_routes(raw):
             if not strokes:
                 continue
             created = entry.get("created") if isinstance(entry.get("created"), str) else ""
+            if entry.get("tz") != "jst":
+                created = _beijing_to_jst_datetime(created)  # 以前のルートは北京時間で保存していた
             seen.add(route_id)
             kept.append({"id": route_id, "name": name, "region": region,
-                         "created": created[:32], "strokes": strokes[:MAX_STROKES]})
+                         "created": created[:32], "tz": "jst", "strokes": strokes[:MAX_STROKES]})
         if kept:
             result[region] = kept
     return result
@@ -534,7 +561,7 @@ def save_route_snapshot(data, region, name, strokes):
     if len(saved) >= SAVED_ROUTE_LIMIT:
         raise ValueError(f"このマップには保存済みルートが {SAVED_ROUTE_LIMIT} 本あります。先にいくつか削除してください")
     entry = {"id": uuid.uuid4().hex, "name": name, "region": region,
-             "created": datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M"),
+             "created": datetime.now(JST).strftime("%Y-%m-%d %H:%M"), "tz": "jst",
              "strokes": [dict(stroke, points=[list(pt) for pt in stroke["points"]]) for stroke in strokes]}
     saved.append(entry)
     return entry
@@ -992,7 +1019,7 @@ class UserStore:
             raise ValueError("現在のセーブデータファイルには進捗をエクスポートできません")
         from .sweep import sweep_day_key
         self.ensure_explore_day(sweep_day_key())
-        payload = {"kind": EXPORT_KIND, "version": 1, "exported": beijing_now(),
+        payload = {"kind": EXPORT_KIND, "version": 1, "exported": japan_now(),
                    "done": self.data["done"], "markers": self.data["markers"],
                    "auto_done": self.data["auto_done"],
                    "drawings": self.data["drawings"], "saved_routes": self.data["saved_routes"],

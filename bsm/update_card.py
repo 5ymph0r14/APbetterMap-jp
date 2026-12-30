@@ -1,6 +1,7 @@
 """「アップデート」カード：新しいバージョンの確認、ダウンロード、インストール。
 
-確認先とダウンロード元は日本語版の GitHub リリースだけ（本家の Mirror酱・CDK は使わない）。
+確認先とダウンロード元は日本語版の GitHub リリースだけ（本家の Mirror酱・CDK と更新元の選択は使わない）。
+「新しいバージョンを自動でダウンロード」をオンにすると、起動時の確認で見つけた新しい版をダウンロードし、ソフトを閉じるときにインストールする（初期設定はオフ）。
 通信とディスクの処理はバックグラウンドのスレッドで行い、結果はキュー経由で Tk のスレッドに返す（poll はメインウィンドウが呼ぶ）。
 """
 import logging
@@ -10,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 import webbrowser
 
-from . import update, updater
+from . import config, update, updater
 from .theme import C
 from .version import VERSION
 from .widgets import Pill, px
@@ -33,6 +34,8 @@ class UpdateCard:
         self.progress = (0, 1)
         self.ready = None            # ダウンロード済みのファイル。ソフトの終了時にインストールする
         self.reopen = False
+        auto = window.settings.get("update_auto")
+        self.auto = auto if isinstance(auto, bool) else False
 
     # —— バックグラウンド ——
     def run(self, name, target, *args):
@@ -114,6 +117,10 @@ class UpdateCard:
                                 else f"v{VERSION} は最新バージョンです")
                 if self.newer:
                     self.window.show_update_link(f"🆕 新バージョン {info['tag']} があります。クリックして更新")
+                    if _quiet and self.auto and info["github"] and self.kind:
+                        self.refresh()
+                        self.download()
+                        return
         elif event == "ready":
             self.state, self.ready = "ready", payload
             self.message = "新しいバージョンのダウンロードが終わりました。「インストールして再起動」を押すか、ソフトを閉じたときに自動でインストールします。"
@@ -127,6 +134,18 @@ class UpdateCard:
     def cancel(self):
         self.stop.set()
         self.message = "キャンセルしています…"
+        self.refresh()
+
+    def remember(self, key, value):
+        self.window.settings[key] = value
+        try:
+            config.save_values(**{key: value})
+        except OSError:
+            logging.warning("アップデートの設定を保存できませんでした")  # ソフトを閉じるときにもう一度保存する
+
+    def toggle_auto(self):
+        self.auto = not self.auto
+        self.remember("update_auto", self.auto)
         self.refresh()
 
     def install(self):
@@ -147,6 +166,11 @@ class UpdateCard:
         self.message_label.pack(fill="x", pady=(px(6), 0))
         self.hint = tk.Label(card, fg=C.MUTED, font=(FAMILY, 9), justify="left", anchor="w", **background)
         self.hint.pack(fill="x", pady=(px(4), 0))
+        footer = tk.Frame(card, **background)
+        footer.pack(side="bottom", fill="x")
+        tk.Frame(footer, height=1, bg=C.BORDER).pack(fill="x", pady=(px(12), px(8)))
+        self.auto_pill = Pill(footer, self.toggle_auto, compact=True, background=C.CARD_ELEVATED)
+        self.auto_pill.pack(anchor="w")
         self.actions = tk.Frame(card, **background)
         self.actions.pack(side="bottom", fill="x", pady=(px(8), 0))
         self.bar = ttk.Progressbar(card, mode="determinate")
@@ -182,12 +206,18 @@ class UpdateCard:
             if not self.stop.is_set():
                 button("キャンセル", self.cancel, primary=False)
         elif self.state == "idle":
-            if self.newer and self.kind and self.info["github"]:
+            available = self.newer and self.kind and self.info["github"]
+            if available:
                 button("今すぐ更新", self.download)
-            if self.newer:
-                button("リリースページを開く", lambda: webbrowser.open(self.info["page"]))
             else:
-                button("更新を確認", self.check, primary=False)
+                button("もう一度確認" if self.newer else "更新を確認", self.check, primary=False)
+            if self.newer:
+                button("リリースページを開く", lambda: webbrowser.open(self.info["page"]), primary=False)
+                if self.kind and not available and not self.failed:
+                    # 新しい版はあるのに、自動アップデート用のファイル（SHA-256 付き）が見つからないとき
+                    self.message_label.configure(text=f"{self.message}\nGitHub から配布ファイルを取得できませんでした。"
+                                                      "もう一度確認するか、リリースページから手動でダウンロードしてください。")
+        self.auto_pill.update_label(("● " if self.auto else "○ ") + "新しい版を自動でダウンロードし、閉じるときにインストール", self.auto)
         if self.newer:
             self.notes.configure(state="normal")
             self.notes.delete("1.0", "end")

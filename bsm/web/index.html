@@ -430,7 +430,7 @@ async function loadSweep(delay = SWEEP_RETRY_MS) {
     const covered = kc + bc, total = kt + bt;
     const summary = sweep.catch_summary;
     const pct = sweep.area_fraction == null ? "—" : Math.round(100 * sweep.area_fraction) + "%";
-    $("sweepStats").textContent = `今日の巡回 ${pct}（${state.region_name}）· ポイント網羅 ${covered}/${total} · 毎日 5:00（日本時間）に消去 · 今日の特殊キボ ${summary.total} · 異彩 ${summary.variant} · 星彩 ${summary.star} · 輝き ${summary.shiny}`;
+    $("sweepStats").textContent = `今日の巡回 ${pct}（${state.region_name}）· ポイント網羅 ${covered}/${total} · 毎日 5:00（日本時間）に消去 · 今日の特殊キボ　異彩 ${summary.variant} · 星彩 ${summary.star} · 輝き ${summary.shiny} · 異彩＋輝き ${summary.variant_shiny} · 星彩＋輝き ${summary.star_shiny}`;
     const catches = document.createDocumentFragment();
     for (const record of sweep.catches) {
       const button = document.createElement("button");
